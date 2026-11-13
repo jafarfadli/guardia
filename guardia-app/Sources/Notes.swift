@@ -2,7 +2,8 @@ import Foundation
 
 // The notes chalked on the board in the room. Written in the island (Catatan) and kept as plain
 // text in ~/.guardia/notes.txt: a line per point; "- " makes a bullet, "x " one that is done,
-// "# " a heading. Saved a moment after typing stops.
+// "# " a heading, and {kuning tebal}…{/} a colour, size or way of writing (NoteStyle). Saved a
+// moment after typing stops.
 final class Notes {
     static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".guardia/notes.txt")
     private(set) var text: String

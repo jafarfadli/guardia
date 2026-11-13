@@ -31,7 +31,8 @@ final class Launcher {
     private let alarms: Alarms
     private let focus: FocusGuard
     private let pet: PetController
-    var maestra: PetController?
+    /// Maestro, Maestra, the live wallpaper and quitting: on and off from the search.
+    var switches: (() -> [Command])?
     let favorites = Favorites()
 
     init(music: NowPlaying, timer: FocusTimer, alarms: Alarms, focus: FocusGuard, pet: PetController) {
@@ -126,7 +127,7 @@ final class Launcher {
         }
         rows.append(Command(title: "Claude Code", subtitle: "pilih folder, lalu terminal baru menjalankan claude", icon: .terminal,
                             keywords: "claude code cc terminal ghostty ai baru new", boost: q.isEmpty ? 7 : 0, keepOpen: true) { [weak self] in self?.enter(.claude) })
-        let first = notes?.text.split(separator: "\n").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        let first = notes?.text.split(separator: "\n").first.map { NoteStyle.plain(String($0)).trimmingCharacters(in: .whitespaces) } ?? ""
         rows.append(Command(title: "Catatan", subtitle: first.isEmpty ? "tulis poin, muncul di papan tulis kamar" : first, icon: .notes,
                             keywords: "catatan notes note todo tulis papan tulis daftar", boost: q.isEmpty ? 6.5 : 0) { [weak self] in self?.openNotes?() })
         if let photos {
@@ -144,15 +145,11 @@ final class Launcher {
             rows.append(Command(title: "Mode fokus", subtitle: "Maestro menjaga Chrome dari Instagram, TikTok, YouTube, X", icon: .focus,
                                 keywords: "fokus focus mode kerja belajar", boost: q.isEmpty ? 2 : 0, keepOpen: true) { [weak self] in self?.enter(.focus) })
         }
-        rows.append(Command(title: "Istirahat 5 menit", icon: .timer, keywords: "istirahat rehat break rest") { [weak self] in self?.timer.start(seconds: 300, kind: .rest) })
         for f in favorites.items {
             rows.append(Command(title: "Putar \(f.name)", subtitle: "favorit Spotify", icon: .star, keywords: "spotify putar play playlist favorit \(f.name)",
                                 hint: "⌘↵ hapus", alt: { [weak self] in self?.favorites.remove(f.uri) }) { [weak self] in self?.music.play(uri: f.uri) })
         }
-        rows.append(Command(title: "Panggil Maestro", icon: .cat, keywords: "kucing cat maestro panggil sini") { [weak self] in self?.pet.comeHere() })
-        if let maestra, maestra.running {
-            rows.append(Command(title: "Panggil Maestra", icon: .cat, keywords: "kucing cat maestra panggil sini") { maestra.comeHere() })
-        }
+        rows += switches?() ?? []
         // app icons: offered up front when an update put an original icon back
         let lost = AppIcons.missing()
         if let repo = AppIcons.repo {

@@ -269,7 +269,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         editingNotes = true
         hover = false
         noteView.string = notes.text
-        noteView.textColor = view.scheme.ink
+        NoteStyle.paint(noteView, view.scheme)
         noteView.insertionPointColor = view.scheme.accent
         layout(animated: true)
         noteScroll.isHidden = false
@@ -297,7 +297,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     func previewNotes(_ text: String?) {
         editingNotes = text != nil
         noteView.string = text ?? ""
-        noteView.textColor = view.scheme.ink
+        NoteStyle.paint(noteView, view.scheme)
         noteScroll.isHidden = text == nil
     }
 
@@ -314,7 +314,19 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         noteView.sizeToFit()
     }
 
-    func textDidChange(_ notification: Notification) { notes?.set(noteView.string) }
+    func textDidChange(_ notification: Notification) {
+        NoteStyle.paint(noteView, view.scheme)
+        notes?.set(noteView.string)
+    }
+
+    // the buttons light up for the words under the caret
+    func textViewDidChangeSelection(_ notification: Notification) { if editingNotes { view.needsDisplay = true } }
+
+    /// A style button: on the selected words, or the caret's whole line.
+    func styleNotes(_ tag: String) {
+        NoteStyle.apply(tag, in: noteView)
+        panel.makeFirstResponder(noteView)
+    }
 
     func textView(_ textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         guard textView === noteView else { return false }
@@ -413,7 +425,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         case .music: return CGSize(width: 400, height: 116)
         case .timer: return CGSize(width: 300, height: 92)
         case .status: return CGSize(width: view.statusWidth(), height: 30)
-        case .notes: return CGSize(width: 560, height: 340)
+        case .notes: return CGSize(width: 560, height: 372)
         }
     }
 
@@ -654,8 +666,9 @@ final class IslandView: NSView {
         let tag = "tertulis di papan tulis kamar"
         text(tag, Ink.font(11.5, weight: .medium), sc.inkSoft, at: CGPoint(x: r.maxX - width(tag, Ink.font(11.5, weight: .medium)), y: 19))
         Ink.stroke([CGPoint(x: r.minX, y: 48), CGPoint(x: r.maxX, y: 48)], width: 1.1, color: sc.inkSoft, seed: 92, taper: 0.2, in: ctx)
+        styleButtons(ctx, r, sc)
         // ruled like a notebook page, under the text's own lines
-        let top: CGFloat = 58, line = IslandController.noteLine
+        let top: CGFloat = 90, line = IslandController.noteLine
         let frame = CGRect(x: r.minX, y: top, width: r.width, height: bounds.height - pad - 34 - top)
         c.placeNotes(frame)
         let scrolled = c.noteScroll.contentView.bounds.origin.y
@@ -667,8 +680,56 @@ final class IslandView: NSView {
         if c.noteView.string.isEmpty {
             text("- tulis satu poin per baris", Ink.font(15, weight: .medium), sc.inkSoft.withAlphaComponent(0.7), at: CGPoint(x: r.minX, y: top + 2))
         }
-        text("baris baru = poin baru  ·  “x ” = selesai  ·  “# ” = judul  ·  esc selesai", Ink.font(11, weight: .medium), sc.inkSoft,
+        text("pilih kata lalu klik gaya · tanpa pilihan = satu baris  ·  “x ” selesai  ·  “# ” judul  ·  esc", Ink.font(11, weight: .medium), sc.inkSoft,
              at: CGPoint(x: r.minX, y: bounds.height - pad - 24))
+    }
+
+    // The chalk box above the page: five colours, two sizes, the ways of writing. A button is lit
+    // when the words under the caret already have it.
+    private func styleButtons(_ ctx: CGContext, _ r: CGRect, _ sc: Scheme) {
+        guard let c = controller else { return }
+        let on = Set(NoteStyle.active(in: c.noteView))
+        let y: CGFloat = 56, h: CGFloat = 24
+        var x = r.minX
+        func hit(_ b: CGRect, _ tag: String) { buttons.append((b, { [weak c] in c?.styleNotes(tag) })) }
+        func frame(_ b: CGRect, lit: Bool, seed: Int) {
+            let pts = Ink.paperShape(b, radius: 6, seed: seed, jitter: 0.3)
+            if lit { Ink.fill(pts, sc.accent.withAlphaComponent(0.2), in: ctx) }
+            Ink.stroke(pts + [pts[0]], width: lit ? 1.6 : 1, color: lit ? sc.accent : sc.inkSoft.withAlphaComponent(0.7), seed: seed, taper: 0.1, in: ctx)
+        }
+        for (i, colour) in NoteStyle.colours.enumerated() {
+            let b = CGRect(x: x, y: y, width: h, height: h)
+            let lit = colour == "putih" ? !on.contains(where: NoteStyle.colours.contains) : on.contains(colour)
+            frame(b, lit: lit, seed: 300 + i)
+            // a stick of chalk in its colour; white chalk is the plain ink
+            let dot = b.insetBy(dx: 6, dy: 6)
+            ctx.setFillColor((colour == "putih" ? Theme.cream : NoteStyle.ink(colour, sc)).cgColor)
+            ctx.fillEllipse(in: dot)
+            ctx.setStrokeColor(sc.ink.withAlphaComponent(0.6).cgColor); ctx.setLineWidth(0.8); ctx.strokeEllipse(in: dot)
+            hit(b, colour)
+            x += h + 4
+        }
+        x += 10
+        let labels: [(String, String, NSFont)] = [
+            ("kecil", "a", Ink.font(11, weight: .bold)), ("besar", "A", Ink.font(17, weight: .bold)),
+            ("tebal", "B", Ink.font(15, weight: .black)), ("garis", "U", Ink.font(14, weight: .bold)),
+            ("coret", "S", Ink.font(14, weight: .bold)), ("lingkar", "○", Ink.font(14, weight: .bold)),
+            ("kotak", "□", Ink.font(15, weight: .bold)), ("cetak", "Aa", NoteStyle.font(["cetak"], base: 14)),
+        ]
+        for (i, (tag, label, font)) in labels.enumerated() {
+            if tag == "tebal" { x += 10 }
+            let w = max(h, width(label, font) + 14)
+            let b = CGRect(x: x, y: y, width: w, height: h)
+            let lit = on.contains(tag)
+            frame(b, lit: lit, seed: 320 + i)
+            let size = NSAttributedString(string: label, attributes: [.font: font]).size()
+            var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: lit ? sc.accent : sc.ink]
+            if tag == "garis" { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            if tag == "coret" { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            NSAttributedString(string: label, attributes: attrs).draw(at: CGPoint(x: b.midX - size.width / 2, y: b.midY - size.height / 2))
+            hit(b, tag)
+            x += w + 4
+        }
     }
 
     private func photoIcon(_ ctx: CGContext, _ c: CGPoint, _ sc: Scheme) {
@@ -812,7 +873,7 @@ final class IslandView: NSView {
         // progress rule
         let p = CGFloat(1 - left / max(1, t.total))
         Ink.stroke([CGPoint(x: r.minX, y: 60), CGPoint(x: r.maxX, y: 60)], width: 1.1, color: sc.inkSoft, seed: 61, taper: 0.2, in: ctx)
-        Ink.stroke([CGPoint(x: r.minX, y: 60), CGPoint(x: r.minX + r.width * p, y: 60)], width: 3.2, color: t.isRest ? Theme.teal : Theme.terracotta, seed: 62, taper: 0.1, in: ctx)
+        Ink.stroke([CGPoint(x: r.minX, y: 60), CGPoint(x: r.minX + r.width * p, y: 60)], width: 3.2, color: Theme.terracotta, seed: 62, taper: 0.1, in: ctx)
         let stop = CGRect(x: r.maxX - 80, y: 66, width: 80, height: 22)
         pill(ctx, stop, "berhenti", fill: Theme.mutedRed.withAlphaComponent(0.18), sc: sc, seed: 63)
         buttons.append((stop, { [weak self] in self?.controller?.launcher?.stopTimer() }))

@@ -1,20 +1,18 @@
 import Foundation
 
-// One countdown shown in the island: a focus block, a rest, or a timer typed into the search.
+// One countdown shown in the island: a focus block, or a timer typed into the search.
 final class FocusTimer {
-    enum Kind { case focus, rest, timer }
+    enum Kind { case focus, timer }
     private(set) var end: Date?
     private(set) var total: Double = 0
     private(set) var kind: Kind = .focus
     private(set) var label = ""
-    var isRest: Bool { kind == .rest }
     var running: Bool { end != nil }
     var remaining: Double { end.map { $0.timeIntervalSinceNow } ?? 0 }
-    /// What the island calls it: "fokus", "istirahat", or the timer's own label.
+    /// What the island calls it: "fokus", or the timer's own label.
     var name: String {
         switch kind {
         case .focus: return "fokus"
-        case .rest: return "istirahat"
         case .timer: return label.isEmpty ? "timer" : label
         }
     }
@@ -22,7 +20,7 @@ final class FocusTimer {
     var onFinish: ((_ kind: Kind, _ name: String) -> Void)?
     private var t: Timer?
 
-    func start(minutes: Int, rest: Bool) { start(seconds: Double(minutes) * 60, kind: rest ? .rest : .focus) }
+    func start(minutes: Int) { start(seconds: Double(minutes) * 60, kind: .focus) }
 
     func start(seconds: Double, kind: Kind, label: String = "") {
         total = seconds

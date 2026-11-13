@@ -26,7 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let batteries = Batteries()
     let weather = Weather()
     lazy var launcher = Launcher(music: music, timer: focus, alarms: alarms, focus: focusGuard, pet: pet)
-    private var status: NSStatusItem!
     private var searchKey: Hotkey?
     private var iconCheck: Timer?
     private let prefs = UserDefaults.standard
@@ -51,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             island.notes = notes
             launcher.notes = notes
             launcher.photos = photos
+            launcher.switches = { [weak self] in self?.switches() ?? [] }
             Snapshot.run(into: CommandLine.arguments[i + 1], delegate: self)
             return
         }
@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.notes = notes
         launcher.openNotes = { [weak self] in self?.island.openNotes() }
         launcher.photos = photos
-        launcher.maestra = maestra
+        launcher.switches = { [weak self] in self?.switches() ?? [] }
         startWidgets()
         launcher.fill = { [weak self] t in self?.island.fill(t) }
         island.actions = (
@@ -86,10 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alarms.onMissed = { [weak self] a in self?.island.showToast(icon: "bell", text: "Alarm \(Alarms.clock(a.date)) terlewat saat Mac tidur", seconds: 8) }
         alarms.onChange = { [weak self] in self?.island.refresh() }
         alarms.start()
-        island.onMenu = { [weak self] view, p in
-            guard let self else { return }
-            self.buildMenu().popUp(positioning: nil, at: p, in: view)
-        }
+        // no menu of its own: a right click opens the search too
+        island.onMenu = { [weak self] _, _ in self?.openSearch() }
         if islandOn { island.start() }
         if petOn { pet.start() }
         if maestraOn { maestra.start() }
@@ -128,10 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch kind {
             case .focus:
                 self.focusGuard.end()
-                self.ring(title: "Fokus selesai", subtitle: "Maestro bangga. Istirahat sebentar?",
-                          action: ("istirahat 5 menit", { [weak self] in self?.focus.start(seconds: 300, kind: .rest) }))
-            case .rest:
-                self.ring(title: "Istirahat selesai", subtitle: "lanjut yuk", action: ("fokus 25 menit", { [weak self] in self?.focusGuard.begin(minutes: 25) }))
+                self.ring(title: "Fokus selesai", subtitle: "Maestro bangga.", action: nil)
             case .timer:
                 self.ring(title: "Timer selesai", subtitle: name, action: ("tambah 5 menit", { [weak self] in self?.focus.start(seconds: 300, kind: .timer, label: name == "timer" ? "" : name) }))
             }
@@ -159,9 +154,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         folderIcons.start()
         iconCheck = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in checkIcons() }
 
-        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = AppDelegate.catIcon()
-        status.menu = buildMenu()
     }
 
     /// Every source of the room's widgets reports to `widgets`, which hands the changes to the page.
@@ -217,14 +209,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 62) { stop() }
     }
 
-    // guardia://focus/25 · guardia://rest/5 · guardia://stop · guardia://pet/come · guardia://maestra/off ·
+    // guardia://focus/25 · guardia://stop · guardia://pet/off · guardia://maestra/on ·
     // guardia://pet/try/thunder (claude, meal, chase, groom, swat, plug) · guardia://weather/rain
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             let parts = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" })
             switch parts.first {
             case "focus": focusGuard.begin(minutes: Int(parts.dropFirst().first ?? "25") ?? 25)
-            case "rest": focus.start(minutes: Int(parts.dropFirst().first ?? "5") ?? 5, rest: true)
             case "stop": launcher.stopTimer()
             case "search": openSearch()
             case "pet":
@@ -232,13 +223,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "on": setPet(true)
                 case "off": setPet(false)
                 case "try": household.show(parts.dropFirst(2).first ?? "")
-                default: callPet()
+                default: break
                 }
             case "maestra":
                 switch parts.dropFirst().first {
                 case "on": setMaestra(true)
                 case "off": setMaestra(false)
-                default: callMaestra()
+                default: break
                 }
             case "wallpaper":
                 switch parts.dropFirst().first {
@@ -269,48 +260,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func buildMenu() -> NSMenu {
-        let m = NSMenu()
-        func item(_ title: String, _ sel: Selector, _ tag: Int = 0, on: Bool? = nil) -> NSMenuItem {
-            let i = NSMenuItem(title: title, action: sel, keyEquivalent: "")
-            i.target = self; i.tag = tag
-            if let on { i.state = on ? .on : .off }
-            return i
-        }
-        let search = item("Cari…", #selector(openSearch))
-        search.keyEquivalent = " "; search.keyEquivalentModifierMask = [.control] // shown only: the hot key does the work
-        m.addItem(search)
-        m.addItem(.separator())
-        m.addItem(item("Mode fokus 25 menit", #selector(startFocus(_:)), 25))
-        m.addItem(item("Mode fokus 50 menit", #selector(startFocus(_:)), 50))
-        m.addItem(item("Istirahat 5 menit", #selector(startRest(_:)), 5))
-        if focus.running || focusGuard.on { m.addItem(item("Hentikan timer dan mode fokus", #selector(stopTimer))) }
-        m.addItem(.separator())
-        m.addItem(item("Panggil Maestro", #selector(callPet)))
-        m.addItem(item("Panggil Maestra", #selector(callMaestra)))
-        m.addItem(item("Maestro", #selector(togglePet), on: petOn))
-        m.addItem(item("Maestra", #selector(toggleMaestra), on: maestraOn))
-        m.addItem(item("Dynamic island", #selector(toggleIsland), on: islandOn))
-        m.addItem(item("Wallpaper hidup", #selector(toggleWallpaper), on: wallpaperOn))
-        m.addItem(.separator())
-        m.addItem(item("Keluar dari Guardia", #selector(quit)))
-        m.delegate = self
-        return m
-    }
-
-    @objc private func openSearch() {
+    private func openSearch() {
         if !islandOn { setIsland(true) }
         island.openSearch()
     }
-    @objc private func startFocus(_ s: NSMenuItem) { focusGuard.begin(minutes: s.tag) }
-    @objc private func startRest(_ s: NSMenuItem) { focus.start(minutes: s.tag, rest: true) }
-    @objc private func stopTimer() { launcher.stopTimer() }
-    @objc private func callPet() { if petOn { pet.comeHere() } }
-    @objc private func togglePet() { setPet(!petOn) }
-    @objc private func callMaestra() { if maestraOn { maestra.comeHere() } }
-    @objc private func toggleMaestra() { setMaestra(!maestraOn) }
-    @objc private func toggleIsland() { setIsland(!islandOn) }
-    @objc private func toggleWallpaper() { setWallpaper(!wallpaperOn) }
+
+    /// The switches the menu bar used to hold, as rows in the island's search.
+    private func switches() -> [Command] {
+        let state = { (on: Bool) in on ? "menyala · klik untuk mematikan" : "mati · klik untuk menyalakan" }
+        return [
+            Command(title: "Maestro", subtitle: state(petOn), icon: .cat, keywords: "maestro kucing cat nyala mati sembunyikan") { [weak self] in self.map { $0.setPet(!$0.petOn) } },
+            Command(title: "Maestra", subtitle: state(maestraOn), icon: .cat, keywords: "maestra kucing cat nyala mati sembunyikan") { [weak self] in self.map { $0.setMaestra(!$0.maestraOn) } },
+            Command(title: "Wallpaper hidup", subtitle: wallpaperOn ? "menyala · klik untuk membekukan jadi gambar diam" : "beku · klik untuk menghidupkan lagi", icon: .home,
+                    keywords: "wallpaper kamar hidup beku diam hemat") { [weak self] in self.map { $0.setWallpaper(!$0.wallpaperOn) } },
+            Command(title: "Keluar dari Guardia", subtitle: "kamar, island, dan kucing berhenti sampai login berikutnya", icon: .stop,
+                    keywords: "keluar quit tutup guardia matikan") { [weak self] in self?.quit() },
+        ]
+    }
 
     private func setPet(_ on: Bool) { petOn = on; on ? pet.start() : pet.stop() }
     private func setMaestra(_ on: Bool) { maestraOn = on; on ? maestra.start() : maestra.stop() }
@@ -335,33 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 "widgets": widgets.debugState, "load": load.debug, "weather": weather.debug, "hotkey": searchKey?.registered ?? false]
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: dir.appendingPathComponent("status.json")) }
     }
-    @objc private func quit() { notes.flush(); NSApp.terminate(nil) }
-
-    static func catIcon() -> NSImage {
-        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { r in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let c = CGPoint(x: 9, y: 10.5), s: CGFloat = 6.2
-            var head: [CGPoint] = []
-            for i in 0..<20 { let a = CGFloat(i) / 20 * .pi * 2; head.append(CGPoint(x: c.x + cos(a) * s, y: c.y + sin(a) * s * 0.82)) }
-            let ear1 = [CGPoint(x: c.x - s * 0.9, y: c.y - s * 0.1), CGPoint(x: c.x - s * 0.72, y: c.y - s * 1.3), CGPoint(x: c.x - s * 0.1, y: c.y - s * 0.75)]
-            let ear2 = [CGPoint(x: c.x + s * 0.9, y: c.y - s * 0.1), CGPoint(x: c.x + s * 0.72, y: c.y - s * 1.3), CGPoint(x: c.x + s * 0.1, y: c.y - s * 0.75)]
-            for shape in [head, ear1, ear2] { Ink.fill(shape, .black, in: ctx) }
-            ctx.setBlendMode(.clear)
-            ctx.fillEllipse(in: CGRect(x: c.x - 3.4, y: c.y - 1.2, width: 1.8, height: 2.6))
-            ctx.fillEllipse(in: CGRect(x: c.x + 1.6, y: c.y - 1.2, width: 1.8, height: 2.6))
-            return true
-        }
-        img.isTemplate = true
-        return img
-    }
-}
-
-extension AppDelegate: NSMenuDelegate {
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        let fresh = buildMenu()
-        menu.removeAllItems()
-        for i in fresh.items { fresh.removeItem(i); menu.addItem(i) }
-    }
+    private func quit() { notes.flush(); NSApp.terminate(nil) }
 }
 
 // The still of the room as the system desktop picture (lock screen, Mission Control),

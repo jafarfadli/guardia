@@ -440,6 +440,17 @@ The user asked for more interactions and a second cat. They agreed to every idea
 - Proof, real WebKit off screen with the bundle's files: killing only that test's GPU process (found as the one new `com.apple.WebKit.GPU` pid) left the old page at one flat colour (59,44,34) after 12 s, still `ready: true`, context lost; the new page was blank at 2 s and whole again at 12 s after one reload.
 - `WEBGL_lose_context` does not show this in WebKit: the canvas keeps its last picture (in headless Chrome it does go blank). `guardia://wallpaper/lose` uses it, so it only exercises the reload. To see the blank, kill a GPU process.
 
+## Styled notes (2026-11-06)
+- The user asked for font size, colour and style on the board. Chosen with them: colours, sizes and styles (not doodles or deadlines), set by buttons in the island with codes that can also be typed.
+- One code for everything, kept in the plain text: `{kuning tebal}teks{/}`. Words: colours `putih kuning pink biru hijau`, sizes `besar kecil`, styles `tebal garis lingkar kotak coret cetak` (`cetak` = Alfa Slab One). A code replaces the tags before it; without `{/}` it lasts to the end of the line; braces with any unknown word stay text. JS `noteRuns` and Swift `NoteStyle.marks` read the same rule: keep them in step.
+- Board (`widgets.js`): `layNotes` measures each word in its own font and wraps; a ringed or boxed run gets padding; underline, strike, ring and box are drawn once per run per line. The chalk colours were pushed until each reads at 16:30, 12:00 and 21:00 (the warm grade washed the first pale blue and green into cream).
+- Island (`NoteStyle.swift`): `paint` gives the page the codes' look (codes small and faint; on paper each chalk is drawn in a darker ink); `apply` puts codes in or changes the one already there, as one undo step, and keeps the words selected. A button is lit for the tags at the caret. The page grew to 372 pt.
+- `Guardia --snapshot`'s `island-notes.png` shows only the first line of the page; it did before this change too (checked with the colouring taken out). The live page is the one to look at.
+
+## No menu bar item; fewer rows (2026-11-13)
+- The user wants everything from the island. The status item, its menu (also the island's right-click menu) and `catIcon` are gone; a right click on the island opens the search. The menu's switches are rows in the search (`AppDelegate.switches()` through `Launcher.switches`): Maestro, Maestra, Wallpaper hidup, Keluar dari Guardia. The island's own on/off switch was not moved (it could not be turned back on from the island); `guardia://island/on` and ⌃Space still bring it back.
+- Removed because the user didn't find them useful: *Panggil Maestro/Maestra* (`comeHere`, `guardia://pet/come`, `maestra/come`) and *Istirahat 5 menit* (row, menu item, `guardia://rest`), the same as a timer. The "istirahat 5 menit" offer when a focus session ends went too, and with it `FocusTimer.Kind.rest`.
+
 ## Tools and gotchas
 
 - Reinstall Guardia while the user is on an ordinary desktop if you can (see the full-screen Space note in round 12).

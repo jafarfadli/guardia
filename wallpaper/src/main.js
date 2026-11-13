@@ -298,7 +298,7 @@ function demo() {
     weeks.push({ start: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`, days });
   }
   return {
-    notes: '# besok\n- kirim revisi bab 3\n- beli kopi\nx bayar listrik\n- telpon ibu',
+    notes: '# {kuning}besok\n- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!\n- beli {biru tebal}kopi{/} dan {garis}gula\n- {hijau kotak}telpon ibu\nx bayar listrik\n{cetak besar}UTS {pink}JUMAT',
     github: { weeks, total: 140 },
     sessions: [{ name: 'DESKTOP', running: true }, { name: 'api-kampus', running: false }],
     batteries: [{ name: 'MAC', percent: 84, charging: true }, { name: 'IPHONE', percent: 46 }, { name: 'AIRPODS', percent: 15 }, { name: 'MOUSE', percent: null }],

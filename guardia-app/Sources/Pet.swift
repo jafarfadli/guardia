@@ -393,12 +393,6 @@ final class PetController {
 
     // ------------------------------------------------------------------ public nudges
     func celebrate() { if state != .dangle { set(.purr, for: 4) } }
-    func comeHere() {
-        guard alerting == nil else { return }
-        if perch != nil { getDown(); return }
-        let m = NSEvent.mouseLocation
-        go(to: m.x - size.width / 2)
-    }
 
     /// Focus mode closed a tab: a quick paw swipe where he stands.
     func swipeHere() {

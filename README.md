@@ -25,6 +25,8 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
 - **Klik island** untuk membuka menu. Pilih dengan ↑↓ lalu Enter, atau langsung ketik untuk mencari. Esc untuk kembali atau menutup. Setiap menu menanyakan satu hal saja:
   - **Claude Code** → pilih folder di `~/Koding` (atau Home). Terminal Ghostty baru terbuka dan langsung menjalankan `claude`.
   - **Catatan** → halaman bergaris untuk menulis catatan. Satu baris satu poin. Awali dengan `- ` untuk butir, `x ` untuk yang sudah selesai (dicoret), `# ` untuk judul. Esc untuk selesai. Isinya langsung tertulis dengan kapur di papan tulis kamar, dan disimpan di `~/.guardia/notes.txt`.
+    - Tombol di atas halaman mengatur tampilan di papan: warna kapur (putih, kuning, pink, biru, hijau), ukuran (kecil, besar), dan gaya tulisan (tebal, garis bawah, coret, dilingkari, dikotaki, huruf cetak poster). Pilih kata lalu klik tombolnya; tanpa pilihan, gayanya berlaku untuk satu baris. Klik lagi untuk melepasnya.
+    - Di balik tombol itu ada kode pendek yang juga bisa diketik sendiri: `{kuning tebal}kata{/}`. Tanpa `{/}`, gayanya berlaku sampai akhir baris. Contoh: `- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!`
   - **Rak foto** → pilih bingkai (1–5), Enter untuk memilih foto, ⌘↵ untuk mengembalikan gambar bawaannya. Bisa juga menyeret file foto langsung ke island: foto masuk ke bingkai yang kosong, atau ke bingkai di bawah kursor kalau daftar Rak foto sedang terbuka. Foto dipotong pas bingkai dan sedikit dipudarkan supaya menyatu dengan kamar; salinannya disimpan di `~/.guardia/photos`.
   - **VS Code** → pilih folder di `~/Koding`, lalu folder itu terbuka di VS Code. ⌘↵ membuka Claude Code di folder itu. Baris paling atas, **Folder baru**, meminta nama, membuat foldernya di `~/Koding` (lengkap dengan ikon kertasnya), lalu membukanya di VS Code (⌘↵: di Claude Code).
   - **Spotify**: *Putar / Jeda*, *Lagu berikutnya*, dan judul lagu apa saja untuk dicari di Spotify. Tempel link playlist Spotify untuk menyimpannya sebagai favorit; berikutnya cukup ketik namanya.
@@ -41,7 +43,7 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
 - Di aplikasi layar penuh mereka disembunyikan, kecuali di Chrome: di sana mereka tetap menemani (Maestro menjaga tab saat mode fokus) sambil berjalan di dasar layar, karena Dock sedang tersembunyi.
 - Klik untuk mengelus (mendengkur). Seret untuk mengangkat, lalu lepas dan dia jatuh ke lantai.
 - Saat kamu mengetik, Maestro menepuk-nepuk. Kalau Mac tidak disentuh (Maestra 1 menit, Maestro 2 menit), mereka tidur, lalu bangun sambil meregang.
-- Menu kucing → *Panggil Maestro* / *Panggil Maestra* membuatnya berjalan ke arah kursor. Masing-masing bisa dimatikan sendiri di menu itu.
+- Masing-masing bisa dimatikan atau dinyalakan sendiri dari pencarian island: ketik *Maestro* atau *Maestra*.
 
 Mereka ikut yang sedang terjadi di Mac:
 - **Claude bekerja:** Maestro duduk mengawasi layar. Begitu sebuah sesi Claude Code yang sudah bekerja 30 detik lebih mengembalikan giliran, dia mengeong dengan balon *"meong! NAMA: giliranmu"*.
@@ -81,7 +83,7 @@ Main berdua (kalau keduanya sedang santai):
 - **Lampu lalu lintas** di rak paling atas: seberapa sibuk Mac. Hijau = santai, kuning = sibuk (prosesor di atas 60%, memori mulai sesak, atau mulai panas), merah = berat (prosesor di atas 85%, memori kritis, atau panas).
 - **Jendela**: cuaca sungguhan di lokasi Mac (dari Open-Meteo). Cerah, berawan sebagian (awan lewat), mendung (ruangan sejuk tanpa berkas cahaya), hujan (hujan turun dan tetesan di kaca), badai (sesekali kilat), kabut. Malam yang cerah ada bintang.
 
-**Menu Guardia**: klik ikon kucing di menu bar macOS (gerakkan kursor ke tepi atas) untuk mode fokus, menyalakan atau mematikan Maestro dan island, atau keluar. *Wallpaper hidup* yang dimatikan tidak mengembalikan wallpaper lama: ruangan dibekukan menjadi gambar diam dari saat itu (di semua Space, dan juga jadi gambar layar kunci), dan memori untuk halaman hidupnya dilepas.
+**Semua dari island**: Guardia tidak punya ikon di menu bar. Klik island (atau klik kanan, atau ⌃Space) lalu ketik: *Mode fokus*, *Timer*, *Maestro* / *Maestra* untuk menyalakan atau mematikan kucing, *Wallpaper hidup*, atau *Keluar dari Guardia*. *Wallpaper hidup* yang dimatikan tidak mengembalikan wallpaper lama: ruangan dibekukan menjadi gambar diam dari saat itu (di semua Space, dan juga jadi gambar layar kunci), dan memori untuk halaman hidupnya dilepas.
 
 **Dari Terminal, Raycast, atau Shortcuts**:
 ```sh

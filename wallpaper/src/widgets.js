@@ -128,20 +128,99 @@ function fitFont(g, text, font, size, maxW, min = 0) {
 const SLATE = [0x34, 0x46, 0x3D], CHALK = [0xE8, 0xE0, 0xCC];
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 export const SLATE_LUM = lum(SLATE);
-export function chalkColour(light) {
+// coloured chalk as it comes in the box: soft, never saturated, so it sits on the slate
+const CHALKS = { putih: CHALK, kuning: [0xF4, 0xD0, 0x5C], pink: [0xF2, 0x9C, 0xB0], biru: [0x7C, 0xBC, 0xF2], hijau: [0x80, 0xD6, 0x8C] };
+export function chalkColour(light, name = 'putih') {
   const k = Math.max(0.18, Math.min(1.25, light));
-  return `rgb(${CHALK.map((c) => Math.round(Math.min(255, c * k))).join(',')})`;
+  return `rgb(${(CHALKS[name] || CHALK).map((c) => Math.round(Math.min(255, c * k))).join(',')})`;
+}
+
+// Styling inside a line: {kuning tebal}teks{/}. A colour of chalk, a size, how it is written;
+// without {/} it lasts to the end of the line. Braces with any unknown word in them stay text.
+export const NOTE_TAGS = {
+  colour: Object.keys(CHALKS),
+  size: ['besar', 'kecil'],
+  style: ['tebal', 'garis', 'lingkar', 'kotak', 'coret', 'cetak'],
+};
+const KNOWN = new Set(Object.values(NOTE_TAGS).flat());
+export function noteRuns(text) {
+  const runs = [];
+  const re = /\{([^{}]*)\}/g;
+  let tags = [], last = 0, m;
+  const push = (t) => { if (t) runs.push({ text: t, tags }); };
+  while ((m = re.exec(text))) {
+    const inside = m[1].trim().toLowerCase(), words = inside.split(/\s+/).filter(Boolean);
+    if (inside !== '/' && (!words.length || !words.every((w) => KNOWN.has(w)))) continue;
+    push(text.slice(last, m.index));
+    tags = inside === '/' ? [] : words;
+    last = re.lastIndex;
+  }
+  push(text.slice(last));
+  return runs;
 }
 
 export function parseNotes(text) {
   return (text || '').split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim()).map((l) => {
     const t = l.trim();
     let m;
-    if ((m = t.match(/^(?:\[[xX]\]|[xX✓]\s)\s*(.*)$/))) return { kind: 'done', text: m[1] };
-    if ((m = t.match(/^(?:\[\s?\]|[-•*·])\s*(.*)$/))) return { kind: 'item', text: m[1] };
-    if ((m = t.match(/^#+\s*(.*)$/))) return { kind: 'head', text: m[1] };
-    return { kind: 'text', text: t };
-  });
+    const at = (kind, body) => { const runs = noteRuns(body); return { kind, runs, text: runs.map((r) => r.text).join('') }; };
+    if ((m = t.match(/^(?:\[[xX]\]|[xX✓]\s)\s*(.*)$/))) return at('done', m[1]);
+    if ((m = t.match(/^(?:\[\s?\]|[-•*·])\s*(.*)$/))) return at('item', m[1]);
+    if ((m = t.match(/^#+\s*(.*)$/))) return at('head', m[1]);
+    return at('text', t);
+  }).filter((it) => it.text.trim());
+}
+
+// The font of a piece of a note: headings are bigger and heavier; besar/kecil scale it, tebal
+// makes it heavy, cetak letters it in the poster slab instead of the hand.
+function pieceFont(kind, tags, size) {
+  const fs = size * (kind === 'head' ? 1.12 : 1) * (tags.includes('besar') ? 1.4 : tags.includes('kecil') ? 0.72 : 1);
+  if (tags.includes('cetak')) return { fs, font: `${Math.round(fs * 0.9)}px "Alfa Slab One"` };
+  return { fs, font: `${kind === 'head' || tags.includes('tebal') ? 800 : 600} ${Math.round(fs)}px "Shantell Sans"` };
+}
+
+// Lines for the board at a base size: each word measured in its own font, words wrapped to the
+// width; a circled or boxed run gets room around it.
+function layNotes(g, items, size, width) {
+  g.font = `600 ${size}px "Shantell Sans"`;
+  const sp = g.measureText(' ').width;
+  const lines = [];
+  for (const it of items) {
+    const indent = it.kind === 'item' || it.kind === 'done' ? size * 0.72 : 0;
+    const words = [];
+    let word = null, gap = true;
+    it.runs.forEach((run, ri) => {
+      const f = pieceFont(it.kind, run.tags, size);
+      for (const part of run.text.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) { gap = true; continue; }
+        g.font = f.font;
+        const piece = { text: part, tags: run.tags, run: ri, font: f.font, fs: f.fs, w: g.measureText(part).width, padL: 0, padR: 0 };
+        if (gap || !word) { word = []; words.push(word); }
+        word.push(piece);
+        gap = false;
+      }
+    });
+    const pieces = words.flat();
+    for (const ri of new Set(pieces.map((p) => p.run))) {
+      const mine = pieces.filter((p) => p.run === ri);
+      if (mine[0].tags.includes('lingkar') || mine[0].tags.includes('kotak')) {
+        mine[0].padL = mine[0].fs * 0.24; mine[mine.length - 1].padR = mine[mine.length - 1].fs * 0.24;
+      }
+    }
+    let line = null;
+    const start = (first) => { line = { kind: it.kind, first, indent, pieces: [], w: 0 }; lines.push(line); };
+    start(true);
+    for (const wd of words) {
+      const ww = wd.reduce((sum, p) => sum + p.padL + p.w + p.padR, 0);
+      if (line.pieces.length && line.w + sp + ww > width - indent) start(false);
+      let x = line.w + (line.pieces.length ? sp : 0);
+      for (const p of wd) { x += p.padL; line.pieces.push({ ...p, x }); x += p.w + p.padR; }
+      line.w = x;
+    }
+  }
+  for (const l of lines) l.fs = Math.max(size * (l.kind === 'head' ? 1.12 : 1), ...l.pieces.map((p) => p.fs));
+  return lines;
 }
 
 function wrap(g, text, maxW) {
@@ -159,6 +238,7 @@ function wrap(g, text, maxW) {
 
 // The board is 1610 x 810 mm: the notes fill the left two thirds, GitHub's last thirteen weeks
 // (when there is GitHub data) the last third.
+const jitter = (r, n) => (r() - 0.5) * n;
 export const chalkBoard = memo((notes, light = 1, gh) => {
   const W = 1610, H = 810;
   const [c, g] = flat(W, H);
@@ -185,40 +265,66 @@ export const chalkBoard = memo((notes, light = 1, gh) => {
     // as big as the notes allow: about eight lines at 76 mm, smaller when there is more
     let size = 78, laid;
     for (;;) {
-      laid = [];
-      for (const it of items) {
-        const fs = it.kind === 'head' ? size * 1.12 : size;
-        g.font = `${it.kind === 'head' ? 800 : 600} ${fs}px "Shantell Sans"`;
-        const indent = it.kind === 'item' || it.kind === 'done' ? size * 0.72 : 0;
-        wrap(g, it.text, right - left - indent).forEach((line, k) => laid.push({ ...it, line, first: k === 0, fs, indent }));
-      }
-      const need = laid.reduce((sum, l) => sum + l.fs * 1.18, 0);
-      if (need <= bottom - top || size <= 54) break;
+      laid = layNotes(g, items, size, right - left);
+      if (laid.reduce((sum, l) => sum + l.fs * 1.18, 0) <= bottom - top || size <= 54) break;
       size -= 4;
     }
+    const colour = (tags) => chalkColour(light, tags.find((t) => NOTE_TAGS.colour.includes(t)) || 'putih');
+    const chalkLine = (pts, w, col) => {
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(...pts[0]);
+      for (const q of pts.slice(1)) g.lineTo(...q);
+      g.stroke();
+    };
     let y = top;
     for (const l of laid) {
       const lh = l.fs * 1.18;
-      if (y + lh > bottom + 4) { g.font = `600 ${size}px "Shantell Sans"`; g.fillText('…', left, y + l.fs * 0.86); break; }
-      g.font = `${l.kind === 'head' ? 800 : 600} ${l.fs}px "Shantell Sans"`;
-      const base = y + l.fs * 0.86;
+      if (y + lh > bottom + 4) { g.fillStyle = ink; g.font = `600 ${size}px "Shantell Sans"`; g.fillText('…', left, y + l.fs * 0.86); break; }
+      const base = y + l.fs * 0.86, x0 = left + l.indent;
       if (l.first && (l.kind === 'item' || l.kind === 'done')) {
+        g.fillStyle = l.pieces.length ? colour(l.pieces[0].tags) : ink;
         g.beginPath(); g.arc(left + size * 0.22, base - size * 0.3, size * 0.11, 0, Math.PI * 2); g.fill();
       }
-      const x = left + l.indent;
-      g.fillText(l.line, x, base);
-      if (l.kind === 'done') {
-        g.lineWidth = size * 0.07;
-        const w = g.measureText(l.line).width;
-        g.beginPath(); g.moveTo(x - 6, base - size * 0.3 + (r() - 0.5) * 6); g.lineTo(x + w + 6, base - size * 0.32 + (r() - 0.5) * 6); g.stroke();
+      for (const p of l.pieces) { g.font = p.font; g.fillStyle = colour(p.tags); g.fillText(p.text, x0 + p.x, base); }
+      // underline, strike, ring, box: drawn once over each run's stretch of this line
+      for (let i = 0; i < l.pieces.length;) {
+        let j = i;
+        while (j + 1 < l.pieces.length && l.pieces[j + 1].run === l.pieces[i].run) j++;
+        const a = l.pieces[i], b = l.pieces[j], tags = a.tags, fs = Math.max(...l.pieces.slice(i, j + 1).map((p) => p.fs));
+        const xa = x0 + a.x - a.padL, xb = x0 + b.x + b.w + b.padR, col = colour(tags), lw = size * 0.065;
+        const jit = () => (r() - 0.5) * size * 0.08;
+        if (tags.includes('garis')) {
+          g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(xa, base + fs * 0.16 + jit());
+          g.quadraticCurveTo((xa + xb) / 2, base + fs * 0.24, xb, base + fs * 0.13 + jit()); g.stroke();
+        }
+        if (tags.includes('coret')) chalkLine([[xa - 4, base - fs * 0.3 + jit()], [xb + 4, base - fs * 0.33 + jit()]], lw, col);
+        if (tags.includes('lingkar')) {
+          // one loop by hand: it starts a little late and runs past where it began
+          const cx = (xa + xb) / 2, cy = base - fs * 0.33, rx = (xb - xa) / 2 + fs * 0.06, ry = fs * 0.66;
+          g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
+          for (let k = 0; k <= 44; k++) {
+            const t = -2.2 + (k / 44) * (Math.PI * 2 + 0.5), wob = 1 + (k > 38 ? (k - 38) * 0.012 : 0);
+            const px = cx + Math.cos(t) * rx * wob, py = cy + Math.sin(t) * ry * wob;
+            if (k) g.lineTo(px, py); else g.moveTo(px, py);
+          }
+          g.stroke();
+        }
+        if (tags.includes('kotak')) {
+          const t0 = base - fs * 0.98, b0 = base + fs * 0.26;
+          chalkLine([[xa - 6, t0 + jit()], [xb + 8, t0 + jit()]], lw, col);
+          chalkLine([[xb + 2, t0 - 6], [xb + 2 + jit(), b0 + 4]], lw, col);
+          chalkLine([[xb + 6, b0 + jit()], [xa - 8, b0 + jit()]], lw, col);
+          chalkLine([[xa, b0 + 5], [xa + jit(), t0 - 4]], lw, col);
+        }
+        i = j + 1;
       }
-      if (l.kind === 'head' && l.first) {
-        g.lineWidth = size * 0.06;
-        const w = g.measureText(l.line).width;
-        g.beginPath(); g.moveTo(x, base + size * 0.14); g.quadraticCurveTo(x + w / 2, base + size * 0.2, x + w, base + size * 0.12); g.stroke();
+      if (l.kind === 'done' && l.pieces.length) chalkLine([[x0 - 6, base - size * 0.3 + jitter(r, 6)], [x0 + l.w + 6, base - size * 0.32 + jitter(r, 6)]], size * 0.07, ink);
+      if (l.kind === 'head' && l.first && l.pieces.length) {
+        g.strokeStyle = colour(l.pieces[0].tags); g.lineWidth = size * 0.06;
+        g.beginPath(); g.moveTo(x0, base + size * 0.14); g.quadraticCurveTo(x0 + l.w / 2, base + size * 0.2, x0 + l.w, base + size * 0.12); g.stroke();
       }
       y += lh;
     }
+    g.fillStyle = ink; g.strokeStyle = ink;
   }
   if (split) contributions(g, gh, light);
   // chalk is never solid: knock specks out of every stroke
