@@ -1,6 +1,6 @@
 # Handoff — Guardia desktop
 
-Read this first if you are picking up the work in a new session. Last updated: 2026-12-30. **The rework in five stages is done** ([design](superpowers/specs/2026-12-30-guardia-rework-design.md), approved by the user): 1, the black island with search; 2, the 2D room with sticky notes; 3, chess from the island; 4, the transcript from the island; 5, tidying up. One step is left for the owner: the transcript app has to be built on the Mac mini once more (stage 4 below). How it was before (the 3D room) is in [HISTORY.md](HISTORY.md) and under the git tag `kamar-3d`.
+Read this first if you are picking up the work in a new session. Last updated: 2026-12-30. **The rework in five stages is done** ([design](superpowers/specs/2026-12-30-guardia-rework-design.md), approved by the user): 1, the black island with search; 2, the 2D room with sticky notes; 3, chess from the island; 4, the transcript from the island; 5, tidying up. How it was before (the 3D room) is in [HISTORY.md](HISTORY.md) and under the git tag `kamar-3d`.
 
 ## What the user wants
 
@@ -81,7 +81,7 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 - **Started with `open`, not as a child**: a child would record with Guardia's permissions. Its entry says `detached`, so a process that ends well is no sign of anything; after a stop a restart waits 0.3 s, or `open` finds the old one.
 - **What is said is told only while its page is open** (`hold`), is never written to `status.json` or a log, and the clock runs in Guardia from the moment the app gives, so recording costs no messages.
 - The folded island: two things at most, in the order recording, timer, chess, song; the first left of the time, the second right of it, as in the approved picture. A song beside something else shows only its cover. With the pointer on it a recording comes first, then the timer, then the song.
-- **Still to do by the owner, in this order:** (its repository was pushed on 2026-12-30) `git pull` and `scripts/build-app.sh` on the Mac mini (certificate and key are only there), then `./install.sh` here. Until then the tile stays *Alarm*, because the installed version doesn't register.
+- **Installed 2026-12-30** (build 54, built by the user on the Mac mini, then its `./install.sh` here). It registered and connected by itself; its page says the Mac mini is reachable and nothing is missing. A new version always takes both steps: the certificate and key are only on the Mac mini. No real recording has been made from the island yet.
 - Tried with the real app compiled here (sound from files, a home of its own, no Mac mini): start, switches, record, mark, stop, end. SwiftPM of these Command Line Tools is broken; LTCore, the app and the tests were compiled with `swiftc`, two spots changed for the older SDK. On this Mac 111 tests pass; `macOSHearsThreeLanguages` failed here before the change too and one test is too much for this compiler.
 
 ## The rework, stage 5: tidying up (2026-12-30)
@@ -103,6 +103,6 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 
 ## Next steps
 
-1. The transcript app built on the Mac mini and installed here, then one real recording from the island.
+1. One real recording from the island, and a real chess board (macOS asks for Screen Recording once); neither was tried by the agent.
 2. Before anything is pushed: the repository is public, and the design and history name two private repositories.
 3. Open from before: whether the Claude session file format changes; more sites for focus mode (`FocusGuard.sites`).
