@@ -1,4 +1,4 @@
-// Renders the pet's sprite sheets (and other raster assets) into guardia-app/Resources.
+// Renders the two cats' sprite sheets into guardia-app/Resources.
 import http from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join, dirname } from 'node:path';
@@ -36,16 +36,6 @@ try {
     await writeFile(join(outDir, 'pet.json'), JSON.stringify(meta, null, 2));
     console.log(coat, Object.keys(meta.anims).length, 'animations');
   }
-
-  // printed textures for the Blender room
-  await tab.goto(`http://127.0.0.1:${port}/blender/textures.html`, { waitUntil: 'load' });
-  await tab.waitForFunction('window.__textures', { timeout: 60000 });
-  const tex = await tab.evaluate(() => window.__textures);
-  const texDir = join(root, 'blender/textures');
-  await mkdir(texDir, { recursive: true });
-  for (const [name, png] of Object.entries(tex)) await writeFile(join(texDir, `${name}.png`), Buffer.from(png.split(',')[1], 'base64'));
-  console.log('textures', Object.keys(tex).join(' '));
-
 } finally {
   await browser.close();
   server.close();

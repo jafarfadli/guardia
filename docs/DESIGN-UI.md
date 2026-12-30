@@ -44,4 +44,4 @@ Indonesian, sentence case, no full stop on labels. A button says what it does (*
 ## Where it lives
 
 `guardia-app/Sources/Island/UI.swift` (values), `IslandState.swift` (measures), `design/tokens.json` → `ui.black` (VS Code and Ghostty).
-Check every state with `GUARDIA_SNAPSHOT_ISLAND=1 build/app/Guardia.app/Contents/MacOS/Guardia --snapshot <dir>`.
+Check every state with `GUARDIA_SNAPSHOT=island build/app/Guardia.app/Contents/MacOS/Guardia --snapshot <dir>`.

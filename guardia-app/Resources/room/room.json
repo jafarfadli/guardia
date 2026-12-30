@@ -1,0 +1,125 @@
+{
+ "geometry": {
+  "width": 1440,
+  "height": 900,
+  "board": [
+   72,
+   70,
+   838,
+   562
+  ],
+  "github": [
+   952,
+   72,
+   322,
+   214
+  ],
+  "squares": {
+   "x": 972,
+   "y": 144,
+   "step": 16.6,
+   "size": 13.4,
+   "weeks": 17,
+   "months": 136
+  },
+  "cpu": [
+   1040,
+   400,
+   56
+  ],
+  "ram": [
+   1186,
+   400,
+   56
+  ],
+  "dial": {
+   "from": 0.8,
+   "to": 2.2
+  },
+  "ping": [
+   976,
+   508,
+   274,
+   98
+  ],
+  "floor": 811,
+  "bed": {
+   "x": 1162,
+   "floor": 800,
+   "half": 78
+  },
+  "lamp": [
+   1348,
+   560
+  ]
+ },
+ "moods": [
+  {
+   "name": "pagi",
+   "from": "05:00",
+   "base": "#E9EDF6",
+   "steps": [],
+   "warm": -0.015,
+   "cool": 0.55,
+   "glow": 0.45
+  },
+  {
+   "name": "siang",
+   "from": "10:00",
+   "base": "#FFFFFF",
+   "steps": [],
+   "warm": 0,
+   "cool": 0.18,
+   "glow": 0.45
+  },
+  {
+   "name": "sore",
+   "from": "15:00",
+   "base": "#FFFFFF",
+   "steps": [],
+   "warm": 0.03,
+   "cool": 0,
+   "glow": 0.6
+  },
+  {
+   "name": "malam",
+   "from": "18:00",
+   "base": "#6D78A0",
+   "steps": [
+    {
+     "radius": 640,
+     "colour": "#7F84A4"
+    },
+    {
+     "radius": 440,
+     "colour": "#A394A0"
+    },
+    {
+     "radius": 270,
+     "colour": "#D3AD8C"
+    }
+   ],
+   "warm": 0,
+   "cool": 0.2,
+   "glow": 0.7
+  }
+ ],
+ "inkSkip": 0.12,
+ "grade": {
+  "lift": "#20150F",
+  "shadowTint": "#546E99",
+  "highlightTint": "#EDB87A",
+  "splitStrength": 0.42,
+  "warmth": 0.035,
+  "contrast": 1.06,
+  "greenMute": 0.45,
+  "glowColor": "#FFC285",
+  "glowStrength": 0.55,
+  "vignette": "#2E1A0F",
+  "vignetteStrength": 0.32,
+  "paperTint": "#F4E8CF",
+  "paperTintStrength": 0.1,
+  "paperGrain": 0.055,
+  "filmGrain": 0.045
+ }
+}

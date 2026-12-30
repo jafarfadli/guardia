@@ -39,7 +39,7 @@ Ukuran berhasil: setiap hal sehari-hari selesai dari satu tempat (⌘Space), tan
 
 - Satu sticky = satu bagian, dengan judul, warna, dan daftar centang.
 - **Langsung di desktop:** klik untuk menulis, klik kotak untuk mencentang, seret untuk memindah, `+` di papan untuk sticky baru.
-- **Catatan cepat:** kertas kecil tanpa judul di baris "cepat". Dari mana saja: ⌘Space, ketik, ⌘N. Arahkan kursor lalu klik × untuk membuang (bisa dibatalkan selama 5 detik).
+- **Satu jenis saja** (diubah setelah dicoba, 30 Des: "catatan cepat disatuin aja sama yang biasa"): baris pertama adalah judul, dan sticky yang isinya satu baris menjadi kertas kecil. Mencatat cepat dari mana saja: ⌘Space, ketik, ⌘N. Arahkan kursor lalu klik × untuk membuang (bisa dibatalkan beberapa detik).
 - **Dari island:** ubin *Catatan* membuka semua sticky, untuk saat desktop tertutup jendela.
 - Warna, ukuran, dan gaya tulisan dari versi sekarang tetap ada.
 - Isi yang kepanjangan dipotong dengan tulisan "+3 lagi"; klik untuk melihat semuanya. Huruf tidak pernah dikecilkan.

@@ -1,57 +1,16 @@
 import AppKit
 import Darwin
 
-// What the room shows besides the time: the notes on the chalkboard, the GitHub card on the
-// cork board, the internet connection on the iMac, the battery dials, the toy traffic light and the
-// weather in the window. Each source reports here; whatever changed goes to the wallpaper page
-// (window.guardia.setWidgets) a moment later, together, and the whole set again after a reload.
-final class Widgets {
-    weak var wallpaper: WallpaperController?
-    private(set) var state: [String: Any] = [:]
-    private var sent: [String: Data] = [:]
-    private var pending: [String: Any] = [:]
-    private var flushWork: DispatchWorkItem?
-
-    func set(_ key: String, _ value: Any?) {
-        let v = value ?? NSNull()
-        let data = (try? JSONSerialization.data(withJSONObject: [key: v])) ?? Data()
-        guard sent[key] != data else { return }
-        sent[key] = data
-        state[key] = v
-        pending[key] = v
-        flushWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.flush() }
-        flushWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
-    }
-
-    private func flush() {
-        guard !pending.isEmpty else { return }
-        wallpaper?.setWidgets(pending)
-        pending.removeAll()
-    }
-
-    /// For `guardia://status`.
-    var debugState: [String: Any] {
-        var d: [String: Any] = [:]
-        for (k, v) in state {
-            switch k {
-            case "notes": d[k] = ((v as? String) ?? "").split(separator: "\n").count
-            case "github": d[k] = (v as? [String: Any])?["total"] ?? "none"
-            case "photos": d[k] = ((v as? [Any]) ?? []).filter { $0 is String }.count
-            default: d[k] = v
-            }
-        }
-        return d
-    }
-}
+// Where the wall gets what it shows: GitHub, how hard the Mac works, the internet; and what Claude
+// Code is doing, for the cats. The load and the internet are looked at only while the desktop can
+// be seen (AppDelegate starts and stops them).
 
 // ------------------------------------------------------------------ Claude Code sessions
 // Claude Code keeps a record per running session in ~/.claude/sessions/<pid>.json: its name, a
 // status ("busy" while it works) and, while Remote Control is on, a bridgeSessionId. This is
 // Claude Code's own bookkeeping, not a promised format: when a field is missing the session is
 // simply left out. The cats watch them all, and hear when one that worked a while hands the
-// turn back (the iMac shows the internet now, not the sessions).
+// turn back.
 final class ClaudeSessions {
     struct Session: Equatable { let name: String; let running: Bool }
     struct Record: Equatable { let pid: Int32; let name: String; let busy: Bool; let remote: Bool }
@@ -114,17 +73,23 @@ final class ClaudeSessions {
 }
 
 // ------------------------------------------------------------------ GitHub
-// The last thirteen weeks of the contribution calendar of the account `gh` is logged in to, with
-// GitHub's own levels (0 none … 4 most), as the green squares on github.com. Private repositories
-// count only when "Include private contributions on my profile" is on in GitHub's settings.
+// The last seventeen weeks of the contribution calendar of the account `gh` is logged in to, with
+// GitHub's own levels (0 none … 4 most), and for how many days in a row something was done. Private
+// repositories count only when "Include private contributions on my profile" is on in GitHub's
+// settings. The last answer is kept, so the sheet isn't empty without internet.
 final class GitHubStreak {
-    var onChange: (([String: Any]?) -> Void)?
+    static let weeks = 17
+    var onChange: ((RoomPicture.GitHub) -> Void)?
     private var timer: Timer?
     static let gh = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    struct Day: Codable { let date: String, level: Int, count: Int }
+    private static let kept = "github"
 
     func start() {
+        if let d = UserDefaults.standard.data(forKey: GitHubStreak.kept), let days = try? JSONDecoder().decode([[Day]].self, from: d) { onChange?(GitHubStreak.card(days)) }
         fetch()
         timer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in self?.fetch() }
+        timer?.tolerance = 60
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) { self?.fetch() }
         }
@@ -132,15 +97,19 @@ final class GitHubStreak {
 
     func fetch() {
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let card = GitHubStreak.load()
-            DispatchQueue.main.async { if card != nil || GitHubStreak.gh == nil { self?.onChange?(card) } }
+            guard let days = GitHubStreak.load() else { return }
+            DispatchQueue.main.async {
+                UserDefaults.standard.set(try? JSONEncoder().encode(days), forKey: GitHubStreak.kept)
+                self?.onChange?(GitHubStreak.card(days))
+            }
         }
     }
 
-    private static let query = "query{viewer{contributionsCollection{contributionCalendar{weeks{firstDay contributionDays{contributionCount contributionLevel}}}}}}"
+    private static let query = "query{viewer{contributionsCollection{contributionCalendar{weeks{contributionDays{date contributionCount contributionLevel}}}}}}"
     private static let levels = ["NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4]
 
-    static func load() -> [String: Any]? {
+    /// Every week of the past year, Sunday to Saturday; the last one stops at today.
+    static func load() -> [[Day]]? {
         guard let gh else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: gh)
@@ -155,126 +124,168 @@ final class GitHubStreak {
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let weeks = ((((j["data"] as? [String: Any])?["viewer"] as? [String: Any])?["contributionsCollection"] as? [String: Any])?["contributionCalendar"] as? [String: Any])?["weeks"] as? [[String: Any]]
         else { return nil }
-        var total = 0
-        // weeks run Sunday to Saturday; the current one stops at today: the rest are -1
-        let recent: [[String: Any]] = weeks.suffix(13).map { w in
-            let days = (w["contributionDays"] as? [[String: Any]]) ?? []
-            total += days.reduce(0) { $0 + (($1["contributionCount"] as? Int) ?? 0) }
-            let lv = days.map { levels[($0["contributionLevel"] as? String) ?? ""] ?? 0 }
-            return ["start": (w["firstDay"] as? String) ?? "", "days": lv + Array(repeating: -1, count: max(0, 7 - lv.count))]
+        return weeks.map { w in
+            ((w["contributionDays"] as? [[String: Any]]) ?? []).map { Day(date: $0["date"] as? String ?? "", level: levels[$0["contributionLevel"] as? String ?? ""] ?? 0, count: $0["contributionCount"] as? Int ?? 0) }
         }
-        return ["weeks": recent, "total": total]
+    }
+
+    private static let names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+    static func card(_ all: [[Day]]) -> RoomPicture.GitHub {
+        let recent = Array(all.suffix(weeks))
+        // a month is named at its first whole week, when there is room for the word
+        var months = recent.map { _ in "" }, last = -9, was = ""
+        for (i, w) in recent.enumerated() {
+            let m = String((w.first?.date ?? "").dropFirst(5).prefix(2))
+            if m != was, i - last >= 3, i < recent.count - 1, let n = Int(m), (1...12).contains(n) { months[i] = names[n - 1]; last = i }
+            was = m
+        }
+        // today still counts as part of the row while nothing is done yet
+        var days = all.flatMap { $0 }
+        if days.last?.count == 0 { days.removeLast() }
+        return .init(weeks: recent.map { w in w.map(\.level) + Array(repeating: -1, count: max(0, 7 - w.count)) }, months: months, streak: days.reversed().prefix { $0.count > 0 }.count)
     }
 }
 
 // ------------------------------------------------------------------ how hard the Mac works
-// Green, amber or red for the toy traffic light: the processor over the last half minute, the
-// memory pressure macOS reports, and how hot it runs. A new colour must hold for ten seconds.
+// The processor over the last seconds; the memory in use as Activity Monitor counts it; and how
+// short of memory macOS says it is, which is what the RAM needle shows (a Mac fills its memory
+// whatever you do, so the number alone would always look alarming).
 final class SystemLoad {
-    var onChange: ((String) -> Void)?
+    var onChange: ((RoomPicture.Load) -> Void)?
+    /// It runs hot: the cats notice.
+    var onHot: ((Bool) -> Void)?
     private var timer: Timer?
     private var prev: host_cpu_load_info?
-    private var busy: Double = 0
-    private var level = ""
-    private var candidate = ""
-    private var held = 0
-    private(set) var debug: [String: Any] = [:]
+    private var busy = 0.0, hot = false
+    private(set) var last = RoomPicture.Load()
 
     func start() {
-        sample()
+        guard timer == nil else { return }
+        prev = SystemLoad.ticks()
+        // a first look soon, then every five seconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in if self?.timer != nil { self?.sample() } }
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.sample() }
         timer?.tolerance = 1
     }
+    func stop() { timer?.invalidate(); timer = nil }
 
     private func sample() {
-        if let now = SystemLoad.cpuTicks() {
-            if let p = prev {
-                let d = { (a: UInt32, b: UInt32) in Double(a &- b) }
-                let user = d(now.cpu_ticks.0, p.cpu_ticks.0), sys = d(now.cpu_ticks.1, p.cpu_ticks.1)
-                let idle = d(now.cpu_ticks.2, p.cpu_ticks.2), nice = d(now.cpu_ticks.3, p.cpu_ticks.3)
-                let total = user + sys + idle + nice
-                if total > 0 { busy = busy * 0.8 + (user + sys + nice) / total * 0.2 }
-            }
+        if let now = SystemLoad.ticks(), let p = prev {
+            let d = { (a: UInt32, b: UInt32) in Double(a &- b) }
+            let work = d(now.cpu_ticks.0, p.cpu_ticks.0) + d(now.cpu_ticks.1, p.cpu_ticks.1) + d(now.cpu_ticks.3, p.cpu_ticks.3)
+            let total = work + d(now.cpu_ticks.2, p.cpu_ticks.2)
+            if total > 0 { last.cpu = work / total; busy = busy * 0.8 + last.cpu * 0.2 }
             prev = now
         }
-        var pressure: Int32 = 1
-        var size = MemoryLayout<Int32>.size
-        sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &size, nil, 0)
-        let thermal = ProcessInfo.processInfo.thermalState
-        let next: String
-        if busy > 0.85 || pressure >= 4 || thermal == .serious || thermal == .critical { next = "red" }
-        else if busy > 0.6 || pressure == 2 || thermal == .fair { next = "amber" }
-        else { next = "green" }
-        debug = ["cpu": Int(busy * 100), "memory": pressure, "thermal": thermal.rawValue]
-        if next == level { candidate = ""; return }
-        if next != candidate { candidate = next; held = 0 }
-        held += 1
-        if level.isEmpty || held >= 2 { level = next; candidate = ""; onChange?(next) }
+        last.ram = SystemLoad.used()
+        last.pressure = SystemLoad.pressure()
+        onChange?(last)
+        let thermal = ProcessInfo.processInfo.thermalState, h = busy > 0.85 || last.pressure >= 0.88 || thermal == .serious || thermal == .critical
+        if h != hot { hot = h; onHot?(h) }
     }
 
-    private static func cpuTicks() -> host_cpu_load_info? {
-        var info = host_cpu_load_info()
-        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
-        let r = withUnsafeMutablePointer(to: &info) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count) }
+    /// The part of memory macOS can't hand out at once, held inside the colour of the dial that
+    /// its own word (normal, warning, critical) belongs to.
+    static func pressure() -> Double {
+        func read(_ name: String) -> Int { var v: Int32 = 0, n = MemoryLayout<Int32>.size; return sysctlbyname(name, &v, &n, nil, 0) == 0 ? Int(v) : 0 }
+        let full = 1 - Double(read("kern.memorystatus_level")) / 100
+        switch read("kern.memorystatus_vm_pressure_level") {
+        case 4...: return max(0.88, full)
+        case 2...3: return min(0.84, max(0.63, full))
+        default: return min(0.58, full)
         }
+    }
+
+    /// GB: the memory of apps, what the system holds on to, and what is compressed.
+    static func used() -> Double {
+        var v = vm_statistics64()
+        var n = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+        let ok = withUnsafeMutablePointer(to: &v) { p in p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { host_statistics64(host, HOST_VM_INFO64, $0, &n) } }
+        guard ok == KERN_SUCCESS else { return 0 }
+        let pages = Double(v.internal_page_count) - Double(v.purgeable_count) + Double(v.wire_count) + Double(v.compressor_page_count)
+        return pages * Double(sysconf(_SC_PAGESIZE)) / 1_073_741_824
+    }
+
+    private static let host = mach_host_self()
+    private static func ticks() -> host_cpu_load_info? {
+        var info = host_cpu_load_info()
+        var n = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
+        let r = withUnsafeMutablePointer(to: &info) { p in p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { host_statistics(host, HOST_CPU_LOAD_INFO, $0, &n) } }
         return r == KERN_SUCCESS ? info : nil
     }
 }
 
-// ------------------------------------------------------------------ the internet, on the iMac
-// One ping to 1.1.1.1 every 15 s (/sbin/ping needs no permission); the last twenty answers in
-// ms, nil for none. The room redraws whenever a widget changes, so the history goes out once a
-// minute, or at once when the line goes down or comes back.
+// ------------------------------------------------------------------ the internet
+// An echo to 1.1.1.1 every five seconds, two seconds at most; the last twenty answers in ms, nil
+// for none. One lost answer is nothing, two in a row and the line is down. macOS lets any program
+// send these (an ICMP socket of the datagram kind), so nothing has to be started for it.
 final class NetPing {
-    static let host = "1.1.1.1"
-    var onChange: (([String: Any]) -> Void)?
-    private(set) var history: [Double?] = []
-    private var timer: Timer?
-    private var lastSent = Date.distantPast
-    private var wasUp: Bool?
+    static let host = "1.1.1.1", slow = 100.0
+    var onChange: ((RoomPicture.Ping) -> Void)?
+    private var history: [Double?] = []
+    private var timer: Timer?, stopped = Date.distantPast, busy = false
     private let queue = DispatchQueue(label: "id.guardia.ping", qos: .utility)
 
     func start() {
         guard timer == nil else { return }
+        // answers from before the desktop was covered for long say nothing about now
+        if Date().timeIntervalSince(stopped) > 60 { history = [] }
         probe()
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.probe() }
-        timer?.tolerance = 2
+        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.probe() }
+        timer?.tolerance = 0.5
     }
+    func stop() { guard timer != nil else { return }; timer?.invalidate(); timer = nil; stopped = Date() }
 
     private func probe() {
+        guard !busy else { return }
+        busy = true
         queue.async { [weak self] in
             let ms = NetPing.ping()
-            DispatchQueue.main.async { self?.add(ms) }
+            DispatchQueue.main.async { guard let self else { return }; self.busy = false; self.add(ms) }
         }
     }
 
     private func add(_ ms: Double?) {
         history.append(ms)
         if history.count > 20 { history.removeFirst(history.count - 20) }
-        let up = ms != nil
-        guard up != wasUp || Date().timeIntervalSince(lastSent) >= 59 else { return }
-        wasUp = up
-        lastSent = Date()
-        onChange?(payload)
+        onChange?(.init(history: history, line: NetPing.line(history)))
     }
 
-    var payload: [String: Any] { ["host": NetPing.host, "history": history.map { ms -> Any in ms.map { ($0 * 10).rounded() / 10 } ?? NSNull() }] }
+    /// What the last answers say about the line.
+    static func line(_ h: [Double?]) -> RoomPicture.Line {
+        let last = h.suffix(3).compactMap { $0 }.sorted()
+        if h.suffix(2).allSatisfy({ $0 == nil }) { return h.count < 2 ? .waiting : .down }
+        return last[last.count / 2] > slow ? .slow : .fast
+    }
 
-    /// One echo, two seconds at most: its round trip in ms, or nil.
-    static func ping() -> Double? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/sbin/ping")
-        p.arguments = ["-n", "-q", "-c", "1", "-t", "2", host]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return nil }
-        p.waitUntilExit()
-        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        // "round-trip min/avg/max/stddev = 12.345/12.345/12.345/0.000 ms"
-        guard p.terminationStatus == 0, let line = text.split(separator: "\n").first(where: { $0.contains("min/avg/max") }),
-              let nums = line.split(separator: "=").last?.split(separator: "/"), nums.count >= 2 else { return nil }
-        return Double(nums[1].trimmingCharacters(in: .whitespaces))
+    private nonisolated(unsafe) static var count: UInt16 = 0
+    static func ping(timeout: Int = 2) -> Double? {
+        let s = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP)
+        guard s >= 0 else { return nil }
+        defer { close(s) }
+        var wait = timeval(tv_sec: timeout, tv_usec: 0)
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+        var to = sockaddr_in()
+        to.sin_family = sa_family_t(AF_INET); to.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        inet_pton(AF_INET, host, &to.sin_addr)
+        count &+= 1
+        let id = UInt16(truncatingIfNeeded: getpid()), seq = count
+        // type 8, code 0, sum, id, number, and eight bytes of nothing
+        var p: [UInt8] = [8, 0, 0, 0, UInt8(id >> 8), UInt8(id & 255), UInt8(seq >> 8), UInt8(seq & 255)] + [UInt8](repeating: 0x47, count: 8)
+        var sum = stride(from: 0, to: p.count, by: 2).reduce(UInt32(0)) { $0 + UInt32(p[$1]) << 8 + UInt32(p[$1 + 1]) }
+        while sum >> 16 != 0 { sum = sum & 0xFFFF + sum >> 16 }
+        p[2] = UInt8(~sum >> 8 & 255); p[3] = UInt8(~sum & 255)
+        let t0 = DispatchTime.now().uptimeNanoseconds, ms = { Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6 }
+        let sent = withUnsafePointer(to: &to) { a in a.withMemoryRebound(to: sockaddr.self, capacity: 1) { sendto(s, p, p.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        guard sent == p.count else { return nil }
+        var buf = [UInt8](repeating: 0, count: 256)
+        while ms() < Double(timeout) * 1000 {
+            let n = recv(s, &buf, buf.count, 0)
+            guard n > 0 else { return nil }
+            // the answer comes with its IP header in front
+            let h = Int(buf[0] & 15) * 4
+            if n >= h + 8, buf[h] == 0, buf[h + 6] == p[6], buf[h + 7] == p[7] { return ms() }
+        }
+        return nil
     }
 }

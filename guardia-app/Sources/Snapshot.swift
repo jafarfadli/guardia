@@ -1,19 +1,24 @@
 import AppKit
-import WebKit
 
-// `Guardia --snapshot <dir>` renders the island in each state and the hosted wallpaper to PNGs,
-// so the native surfaces can be checked without screen-recording rights.
+// `Guardia --snapshot <dir>` draws the island in each state and the room at each time of day to
+// PNGs, with made-up notes and files, so everything can be looked at without touching the screen.
 enum Snapshot {
-    // GUARDIA_SNAPSHOT_TIME / _WEATHER pick the wallpaper's moment (default 16:30, clear)
-    static var time: String { ProcessInfo.processInfo.environment["GUARDIA_SNAPSHOT_TIME"] ?? "16:30" }
-    static var weather: String { ProcessInfo.processInfo.environment["GUARDIA_SNAPSHOT_WEATHER"] ?? "clear" }
+    static func fill(_ b: Stickies) {
+        b.add("# Kuliah\n- {lingkar tebal}revisi bab 3{/}\n- logbook TA\n- slide sidang\nx baca 2 paper\nx daftar wisuda")
+        b.add("# Kerja\n- {pink tebal}balas klien\n- deploy server\n- invoice Desember\nx rapat jam 3")
+        b.add("# Belanja\n- kopi\n- sabun\n- pakan {biru garis}kucing")
+        b.add("# telpon ibu 19.00", colour: "kuning")
+        b.add("# ide: grafik lebih besar di slide 4", colour: "krem")
+        b.add("# wifi kos:\nmelati-2026", colour: "pink")
+    }
+
     static func run(into dir: String, delegate: AppDelegate) {
         let out = URL(fileURLWithPath: dir)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let isl = delegate.island
         IslandRoot.still = true
         let fake = NowPlaying.Track(source: "Spotify", id: "x", title: "Sampai Jadi Debu", artist: "Banda Neira", playing: true,
-                                    duration: 236, position: 81, stamp: Date(), art: nil, artHex: [])
+                                    duration: 236, position: 81, stamp: Date())
         // files of nobody: what the search shows here is made up
         let home = NSHomeDirectory(), now = Date().timeIntervalSinceReferenceDate, ix = SearchIndex()
         ix.put(home, ["Documents", "Downloads", "Desktop", "Koding"].map { .init(name: $0, enters: true, modified: now) })
@@ -38,15 +43,14 @@ enum Snapshot {
             guard let img = ctx.makeImage() else { return }
             try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("island-\(name).png"))
         }
-        // a pixel cover made from a generated gradient, to exercise the pixelation path
+        // a made-up cover
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let g = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         g.setFillColor(NSColor.systemTeal.cgColor); g.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
         g.setFillColor(NSColor.systemOrange.cgColor); g.fillEllipse(in: CGRect(x: 14, y: 30, width: 36, height: 36))
         g.setFillColor(NSColor.black.cgColor); g.fill(CGRect(x: 0, y: 0, width: 64, height: 18))
         var track = fake
-        if let (pix, hex) = Pixelate.cover(g.makeImage()!, size: 16, colors: 6) { track.art = pix; track.artHex = hex }
-        track.cover = Pixelate.small(g.makeImage()!)
+        track.cover = NowPlaying.small(g.makeImage()!)
 
         isl.nowPlaying = nil
         shot("status")
@@ -73,18 +77,23 @@ enum Snapshot {
         shot("search-many", .init(search: "a", selected: 6))
         shot("search-music", .init(search: "putar sheila on 7"))
         shot("search-switches", .init(search: "maes"))
-        for (name, list, text) in [("claude", Launcher.List.claude, ""), ("code", .code, ""), ("newfolder", .newFolder, "proyek-baru"), ("photos", .photos, ""), ("timer", .timer, ""),
+        for (name, list, text) in [("claude", Launcher.List.claude, ""), ("code", .code, ""), ("newfolder", .newFolder, "proyek-baru"), ("timer", .timer, ""),
                                    ("alarm", .alarm, ""), ("alarm-typed", .alarm, "7.30 bangun"), ("focus", .focus, ""), ("shelf", .shelf, "")] {
             shot("list-" + name, .init(search: text, list: list))
         }
-        shot("notes", .init(notes: "# {kuning}besok\n- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!\n- beli {biru tebal}kopi{/} dan {garis}gula\n- {hijau kotak}telpon ibu\nx bayar listrik\n{cetak besar}UTS {pink}JUMAT"))
-        shot("notes-empty", .init(notes: ""))
+        let store = delegate.notes
+        shot("notes", .init(note: store.all[0].id))
+        shot("notes-short", .init(note: store.all[3].id))
+        shot("search-sticky", .init(search: "klien"))
         isl.ring(title: "Alarm 07.30", subtitle: "bangun", action: ("tunda 5 menit", {}), dismiss: {})
         shot("ring")
         isl.endRing()
         isl.showToast(icon: "tray", text: "2 file masuk Laci", expand: true); shot("toast")
         isl.showToast(icon: "plug", text: "Ngecas · 82%"); shot("status-toast")
-        if ProcessInfo.processInfo.environment["GUARDIA_SNAPSHOT_ISLAND"] != nil { exit(0) }
+        let only = ProcessInfo.processInfo.environment["GUARDIA_SNAPSHOT"]
+        if only == "island" { exit(0) }
+        rooms(delegate, out)
+        if only == "room" { exit(0) }
 
         // the cats: one frame from each animation on paper, to check how the sheets are sliced
         let picks = [("idle", 0), ("walk", 6), ("tap", 1), ("purr", 3), ("sleep", 0), ("stretch", 5), ("dangle", 2), ("swipe", 3),
@@ -108,26 +117,81 @@ enum Snapshot {
             }
         }
 
-        // the wallpaper, as WebKit renders it inside the app
-        let cfg = WKWebViewConfiguration()
-        let handler = ResourceScheme()
-        cfg.setURLSchemeHandler(handler, forURLScheme: "guardia")
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1440, height: 900), configuration: cfg)
-        let win = NSWindow(contentRect: web.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        win.contentView = web
-        win.setFrameOrigin(NSPoint(x: -3000, y: -3000))
-        win.orderFrontRegardless()
-        web.load(URLRequest(url: URL(string: "guardia://app/wallpaper/index.html?still=1&time=\(Snapshot.time)&demo=1&weather=\(Snapshot.weather)")!))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-            web.evaluateJavaScript("JSON.stringify(window.__guardia || null)") { res, err in
-                try? "\(res ?? "nil") \(err.map { "\($0)" } ?? "")".write(to: out.appendingPathComponent("wallpaper-state.txt"), atomically: true, encoding: .utf8)
-                web.takeSnapshot(with: nil) { img, _ in
-                    if let img, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
-                        try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("wallpaper-webkit.png"))
-                    }
-                    NSApp.terminate(nil)
-                }
-            }
+        exit(0)
+    }
+
+    private static func save(_ img: CGImage?, _ url: URL) {
+        guard let img else { return }
+        try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// The room at each time of day, with the stickies and the cats on it, and one with a full board.
+    private static func rooms(_ delegate: AppDelegate, _ out: URL) {
+        let room = delegate.wallpaper.room, few = delegate.notes
+        let many = Stickies(dir: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-penuh-\(getpid())"), old: nil)
+        fill(many)
+        many.add("# Skripsi\n" + (1...14).map { "- bagian \($0) yang masih harus dibaca lagi" }.joined(separator: "\n"))
+        for (n, t) in ["Ide", "Kos", "Film"].enumerated() { many.add("# \(t)\n- satu\n- dua" + (n == 1 ? "\n- tiga\n- empat\n- lima" : "")) }
+        for t in ["beli lampu", "{pink besar}UTS JUMAT", "kunci di\nlaci atas", "parkir B2"] { many.add("# " + t) }
+        let empty = Stickies(dir: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-kosong-\(getpid())"), old: nil)
+        for (name, mood, notes) in room.moods.map({ ($0.name, $0, few) }) + [("penuh", room.moods[2], many), ("kosong", room.moods[1], empty)] {
+            save(picture(room, mood, notes, delegate), out.appendingPathComponent("kamar-\(name).png"))
         }
+        // a sticky that is being written on, one of each kind
+        for (name, id) in [("menulis", few.all[0].id), ("menulis-pendek", few.all[3].id), ("menulis-baru", few.add().id)] {
+            save(writing(room, room.moods[2], few, id), out.appendingPathComponent("papan-\(name).png"))
+        }
+        for s in [many, empty] { try? FileManager.default.removeItem(at: s.dir) }
+    }
+
+    /// The board as its own window shows it, off the screen, with the keyboard nowhere near it.
+    private static func writing(_ room: Room, _ mood: Room.Mood, _ notes: Stickies, _ id: String) -> CGImage? {
+        let board = BoardController(store: notes, room: room, grade: Grade(room, mood: mood)), v = BoardView(board), a = BoardView.area, k: CGFloat = 2
+        v.frame = CGRect(origin: .zero, size: a.size)
+        let w = NSWindow(contentRect: v.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = v
+        v.reload(animated: false)
+        v.write(id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        v.displayIfNeeded()
+        guard let c = CGContext(data: nil, width: Int(a.width * k), height: Int(a.height * k), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let src = CGImageSourceCreateWithURL(WallpaperController.resources.appendingPathComponent(mood.name + ".jpg") as CFURL, nil), let wall = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        c.draw(wall, in: CGRect(x: -a.minX * k, y: a.maxY * k - room.geometry.height * k, width: room.geometry.width * k, height: room.geometry.height * k))
+        // the view counts down from its top, a picture up from its bottom
+        c.translateBy(x: 0, y: a.height * k); c.scaleBy(x: k, y: -k)
+        v.layer?.render(in: c)
+        return c.makeImage()
+    }
+
+    private static func picture(_ room: Room, _ mood: Room.Mood, _ notes: Stickies, _ delegate: AppDelegate) -> CGImage? {
+        let g = room.geometry, k: CGFloat = 2, grade = Grade(room, mood: mood), W = Int(g.width * k), H = Int(g.height * k)
+        guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        func put(_ img: CGImage?, _ r: CGRect, _ lean: CGFloat = 0) {
+            guard let img else { return }
+            c.saveGState()
+            c.translateBy(x: r.midX * k, y: CGFloat(H) - r.midY * k); c.rotate(by: -lean)
+            c.draw(img, in: CGRect(x: -r.width * k / 2, y: -r.height * k / 2, width: r.width * k, height: r.height * k))
+            c.restoreGState()
+        }
+        let src = CGImageSourceCreateWithURL(WallpaperController.resources.appendingPathComponent(mood.name + ".jpg") as CFURL, nil)
+        put(src.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }, CGRect(x: 0, y: 0, width: g.width, height: g.height))
+        let p = RoomPicture(room: room, grade: grade), lv = (0..<17).map { i in (0..<7).map { j in i == 16 && j > 3 ? -1 : j % 6 == 0 ? 0 : (i * 5 + j * 3) % 5 } }
+        put(p.github(.init(weeks: lv, months: ["Sep", "", "", "", "Okt", "", "", "", "Nov", "", "", "", "", "Des", "", "", ""], streak: 14), scale: k), p.frame(.github))
+        put(p.dial(.cpu, 0.24, "24%", scale: k), p.frame(.cpu))
+        put(p.dial(.ram, 0.62, "6,2 GB", scale: k), p.frame(.ram))
+        let ms: [Double?] = [22, 19, 24, 31, 18, 20, 125, 26, 21, 30, 23, nil, 20, 60, 24, 22, 18, 21, 25, 23]
+        put(p.ping(.init(history: ms, line: .fast), scale: k), p.frame(.ping))
+        // the board through its own window, off the screen
+        let board = BoardController(store: notes, room: room, grade: grade), v = BoardView(board)
+        v.frame = CGRect(origin: .zero, size: BoardView.area.size)
+        v.reload(animated: false)
+        for (img, r, lean) in v.pictures { put(img, r, lean) }
+        for (cat, x, pose) in [(delegate.pet, 500.0, "idle"), (delegate.maestra, Double(g.bed.x), "sleep")] {
+            cat.live(in: g, grade)
+            let s = cat.size, floor = pose == "sleep" ? g.bed.floor : g.floor
+            put(cat.snapshot(pose, frame: 0), CGRect(x: x - s.width / 2, y: floor - s.height * 150 / 160, width: s.width, height: s.height))
+        }
+        return c.makeImage()
     }
 }

@@ -7,6 +7,8 @@ final class Balloon {
     private let view = BalloonView()
     private var hideWork: DispatchWorkItem?
     private(set) var text: String?
+    /// Just above the cat it belongs to.
+    var level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 3) { didSet { panel.level = level } }
     var shown: Bool { text != nil }
 
     init() {
@@ -14,7 +16,7 @@ final class Balloon {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .floating
+        panel.level = level
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false

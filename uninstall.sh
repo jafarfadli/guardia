@@ -61,5 +61,11 @@ if command -v spicetify >/dev/null; then
   rm -f $HOME/.config/spicetify/Themes/Kertas
 fi
 
+# what the user wrote and chose is not ours to delete
+keep="$HOME/Catatan Guardia"
+for own in notes notes.txt notes-sebelumnya.txt photos; do
+  [[ -s $HOME/.guardia/$own ]] && mkdir -p "$keep" && mv -n $HOME/.guardia/$own "$keep/"
+done
+[[ -d $keep ]] && say "Catatanmu dipindah ke $keep"
 rm -rf $HOME/.guardia $HOME/.kamar
 say "Beres. Tema Chrome (kalau dipasang) dilepas dari chrome://extensions."

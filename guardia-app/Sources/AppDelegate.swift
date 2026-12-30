@@ -16,17 +16,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let ringer = Ringer()
     let folderIcons = FolderIcons()
     let iconWatch = IconWatch()
-    // what the room shows: notes, GitHub, the internet, batteries, the Mac's load, weather
-    let widgets = Widgets()
-    let notes = Notes()
-    let photos = Photos()
+    // the notes, and the board they hang on
+    lazy var notes = Stickies()
+    lazy var board = BoardController(store: notes, room: wallpaper.room, grade: wallpaper.grade)
     lazy var shelf = Shelf()
+    // what the wall shows, and what the cats notice
     let sessions = ClaudeSessions()
     let net = NetPing()
     let github = GitHubStreak()
     let load = SystemLoad()
-    let batteries = Batteries()
-    let weather = Weather()
     // every app and file by name, for the island
     let index = SearchIndex()
     let apps = AppList()
@@ -37,7 +35,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var iconCheck: Timer?
     private let prefs = UserDefaults.standard
 
-    private var wallpaperOn: Bool { get { prefs.object(forKey: "wallpaper") as? Bool ?? true } set { prefs.set(newValue, forKey: "wallpaper") } }
     private var petOn: Bool { get { prefs.object(forKey: "pet") as? Bool ?? true } set { prefs.set(newValue, forKey: "pet") } }
     private var maestraOn: Bool { get { prefs.object(forKey: "maestra") as? Bool ?? true } set { prefs.set(newValue, forKey: "maestra") } }
     private var islandOn: Bool { get { prefs.object(forKey: "island") as? Bool ?? true } set { prefs.set(newValue, forKey: "island") } }
@@ -54,11 +51,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             island.timer = focus
             island.launcher = launcher
-            // notes of its own too: closing the notes page saves it, and here the page is made up
-            let page = Notes(file: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot/notes.txt"))
-            island.notes = page
-            launcher.notes = page
-            launcher.photos = photos
+            // notes of its own too: what is written on them here is made up
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-catatan")
+            try? FileManager.default.removeItem(at: dir)
+            notes = Stickies(dir: dir, old: nil)
+            Snapshot.fill(notes)
+            island.notes = notes
+            launcher.notes = notes
             launcher.switches = { [weak self] in self?.switches() ?? [] }
             // a drawer of its own, so the snapshot never touches the real Laci
             let sample = Shelf(file: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-laci.json"))
@@ -70,18 +69,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Snapshot.run(into: CommandLine.arguments[i + 1], delegate: self)
             return
         }
+        // kept by the 3D room; nothing asks where the Mac is any more
+        for old in ["location", "wallpaper"] { prefs.removeObject(forKey: old) }
         power.start()
-        wallpaper.lowPower = !power.state.onAC
-        // the room is always there: live, or a still of itself when "Wallpaper hidup" is off
-        wallpaper.start(live: wallpaperOn)
+        wallpaper.start()
+        notes.onChange = { [weak self] onlyWords in self?.board.reload(onlyWords: onlyWords); self?.island.listNotes() }
+        board.openIsland = { [weak self] id in self?.island.openNotes(id) }
+        Spaces.onDesktop { [weak self] in self?.board.start() }
 
         island.timer = focus
         island.launcher = launcher
         island.power = power.state
         island.notes = notes
         launcher.notes = notes
-        launcher.openNotes = { [weak self] in self?.island.openNotes() }
-        launcher.photos = photos
+        launcher.openNotes = { [weak self] id in self?.island.openNotes(id) }
         launcher.switches = { [weak self] in self?.switches() ?? [] }
         island.shelf = shelf
         launcher.shelf = shelf
@@ -90,9 +91,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.apps = apps
         launcher.refused = { [weak self] in self?.files.refused ?? [] }
         launcher.waiting = { [weak self] in self?.files.waiting ?? [] }
-        launcher.onNoted = { [weak self] in self?.island.showToast(icon: "note", text: "Dicatat di papan", seconds: 2) }
+        launcher.onNoted = { [weak self] in self?.island.showToast(icon: "note", text: "Ditempel di papan", seconds: 2) }
         files.start()
-        startWidgets()
+        startWall()
         launcher.fill = { [weak self] t in self?.island.fill(t) }
         island.actions = (
             prev: { [weak self] in self?.music.previous() },
@@ -102,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         focusGuard.timer = focus
         focusGuard.pet = pet
         focusGuard.island = island
-        focusGuard.onChange = { [weak self] in guard let self else { return }; self.island.focusOn = self.focusGuard.on }
+        focusGuard.onChange = { [weak self] in guard let self else { return }; self.island.focusOn = self.focusGuard.on; self.pet.guarding = self.focusGuard.on }
         alarms.onRing = { [weak self] a in
             guard let self else { return }
             self.ring(title: "Alarm \(Alarms.clock(a.date))", subtitle: a.label.isEmpty ? "sudah waktunya" : a.label,
@@ -114,29 +115,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // no menu of its own: a right click opens the island too
         island.onMenu = { [weak self] in self?.openSearch() }
         if islandOn { island.start() }
+        for c in [pet, maestra] { c.live(in: wallpaper.room.geometry, wallpaper.grade) }
+        wallpaper.onMood = { [weak self] _ in
+            guard let self else { return }
+            self.board.light(self.wallpaper.grade)
+            for c in [self.pet, self.maestra] { c.live(in: self.wallpaper.room.geometry, self.wallpaper.grade) }
+        }
         if petOn { pet.start() }
         if maestraOn { maestra.start() }
         household.mood.lowBattery = !power.state.onAC && power.state.percent <= 20
         household.start()
-        wallpaper.onThunder = { [weak self] in self?.household.thunder() }
         takeSearchKey()
 
-        var lastArt = 0
         music.onChange = { [weak self] t, isNew in
             guard let self else { return }
             self.island.nowPlaying = t
             self.household.mood.music = t?.playing ?? false
             if isNew { self.island.trackChanged() }
-            let artKey = (t?.id.hashValue ?? 0) ^ (t?.artHex.count ?? 0)
-            if isNew || artKey != lastArt { lastArt = artKey; self.wallpaper.setNowPlaying(t) }
         }
         music.start()
 
         power.onChange = { [weak self] old, new in
             guard let self else { return }
             self.island.power = new
-            self.wallpaper.lowPower = !new.onAC
-            self.batteries.publish()
             self.household.mood.lowBattery = !new.onAC && new.percent <= 20
             if new.onAC && !old.onAC { self.island.showToast(icon: "plug", text: "Ngecas · \(new.percent)%"); self.household.plugged() }
             if !new.onAC && new.percent <= 15 && old.percent > 15 { self.island.showToast(icon: "low", text: "Baterai tinggal \(new.percent)%", seconds: 5) }
@@ -177,16 +178,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     }
 
-    /// Every source of the room's widgets reports to `widgets`, which hands the changes to the page.
-    private func startWidgets() {
-        widgets.wallpaper = wallpaper
-        notes.onChange = { [weak self] t in self?.widgets.set("notes", t) }
-        widgets.set("notes", notes.text)
-        let frames = { (urls: [String?]) -> [Any] in urls.map { $0 as Any? ?? NSNull() } }
-        photos.onChange = { [weak self] urls in self?.widgets.set("photos", frames(urls)) }
-        widgets.set("photos", frames(photos.urls))
-        net.onChange = { [weak self] p in self?.widgets.set("net", p) }
-        net.start()
+    /// GitHub, the load and the internet for the wall; the last two only while it can be seen.
+    private func startWall() {
+        github.onChange = { [weak self] d in self?.wallpaper.set(github: d) }
+        github.start()
+        net.onChange = { [weak self] d in self?.wallpaper.set(ping: d) }
+        load.onChange = { [weak self] d in self?.wallpaper.set(load: d) }
+        load.onHot = { [weak self] h in self?.household.mood.hot = h }
+        wallpaper.onVisible = { [weak self] v in
+            guard let self else { return }
+            if v { self.net.start(); self.load.start() } else { self.net.stop(); self.load.stop() }
+        }
+        if wallpaper.visible { net.start(); load.start() }
         // the cats watch Claude work, and hear when a session hands the turn back
         sessions.onWork = { [weak self] busy, done in
             guard let self else { return }
@@ -194,25 +197,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let done { self.household.handBack(done) }
         }
         sessions.start()
-        github.onChange = { [weak self] card in self?.widgets.set("github", card) }
-        github.start()
-        load.onChange = { [weak self] level in
-            self?.widgets.set("load", level)
-            self?.household.mood.hot = level == "red"
-        }
-        load.start()
-        batteries.onChange = { [weak self] dials in self?.widgets.set("batteries", dials) }
-        batteries.start()
-        weather.onLocation = { [weak self] lat, lon in self?.wallpaper.setLocation(lat, lon) }
-        weather.onWeather = { [weak self] w in self?.showWeather(w) }
-        weather.start()
-    }
-
-    /// The window shows it; the cats curl up when it rains.
-    private func showWeather(_ w: [String: Any]) {
-        widgets.set("weather", w)
-        let kind = w["kind"] as? String
-        household.mood.rain = kind == "rain" || kind == "storm"
     }
 
     /// The island rings with a bell until dismissed (a minute at most); the cats come running to
@@ -232,7 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // guardia://focus/25 · guardia://stop · guardia://pet/off · guardia://maestra/on ·
-    // guardia://pet/try/thunder (claude, meal, chase, groom, swat, plug) · guardia://weather/rain
+    // guardia://pet/try/chase (claude, meal, groom, swat, plug, laser, nap) · guardia://kamar/malam ·
+    // guardia://catatan/baru (tutup, or a sticky's number)
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             let parts = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" })
@@ -255,13 +240,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "off": setMaestra(false)
                 default: break
                 }
-            case "wallpaper":
+            // a time of day to look at (pagi, siang, sore, malam); anything else follows the clock again
+            case "kamar": wallpaper.pinned = parts.dropFirst().first
+            case "catatan":
                 switch parts.dropFirst().first {
-                case "on": setWallpaper(true)
-                case "off": setWallpaper(false)
-                // takes the GPU context away, the way macOS can: the page should bring itself back
-                case "lose": wallpaper.broadcast("document.getElementById('view').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
-                default: wallpaper.verify()
+                case "baru": board.new()
+                case "tutup": board.stopWriting()
+                case .some(let id): board.write(id)
+                case nil: island.openNotes()
                 }
             case "island":
                 switch parts.dropFirst().first {
@@ -277,10 +263,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let verb = parts.dropFirst().first == "restore" ? "restore" : "apply"
                 if let repo = AppIcons.repo { Projects.terminal(in: repo, run: "./scripts/app-icons.sh \(verb)") }
             case "status": writeStatus()
-            case "weather":
-                // guardia://weather/rain (clear, partly, cloudy, rain, storm, fog): try a sky until
-                // the next real report, at most twenty minutes later
-                if let kind = parts.dropFirst().first { showWeather(["kind": kind, "amount": 0.7]) }
             default: break
             }
         }
@@ -313,8 +295,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return [
             Command(title: "Maestro", subtitle: state(petOn), icon: .cat, keywords: "maestro kucing cat nyala mati sembunyikan", enter: verb(petOn)) { [weak self] in self.map { $0.setPet(!$0.petOn) } },
             Command(title: "Maestra", subtitle: state(maestraOn), icon: .cat, keywords: "maestra kucing cat nyala mati sembunyikan", enter: verb(maestraOn)) { [weak self] in self.map { $0.setMaestra(!$0.maestraOn) } },
-            Command(title: "Wallpaper hidup", subtitle: wallpaperOn ? "Menyala" : "Beku jadi gambar diam", icon: .home,
-                    keywords: "wallpaper kamar hidup beku diam hemat", enter: wallpaperOn ? "Bekukan" : "Hidupkan") { [weak self] in self.map { $0.setWallpaper(!$0.wallpaperOn) } },
             Command(title: "Keluar dari Guardia", subtitle: "Kamar, island, dan kucing berhenti sampai login berikutnya", icon: .stop,
                     keywords: "keluar quit tutup guardia matikan", enter: "Keluar") { [weak self] in self?.quit() },
         ]
@@ -323,27 +303,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setPet(_ on: Bool) { petOn = on; on ? pet.start() : pet.stop() }
     private func setMaestra(_ on: Bool) { maestraOn = on; on ? maestra.start() : maestra.stop() }
     private func setIsland(_ on: Bool) { islandOn = on; on ? island.start() : island.stop() }
-    private func setWallpaper(_ on: Bool) {
-        wallpaperOn = on
-        wallpaper.setLive(on)
-        if on { wallpaper.setNowPlaying(music.track) }
-    }
-
     /// guardia://status writes what each part is doing to ~/.guardia/status.json (for checking from a terminal).
     private func writeStatus() {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".guardia")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let mood = household.mood
         let s: [String: Any] = ["time": ISO8601DateFormatter().string(from: Date()), "pet": pet.debugState, "maestra": maestra.debugState,
-                                "household": household.debugState.merging(["mood": ["rain": mood.rain, "music": mood.music, "lowBattery": mood.lowBattery,
+                                "household": household.debugState.merging(["mood": ["music": mood.music, "lowBattery": mood.lowBattery,
                                                                                       "hot": mood.hot, "claude": mood.claude]]) { a, _ in a },
-                                "wallpaper": wallpaper.debugState,
+                                "wallpaper": wallpaper.debugState, "board": board.debugState,
                                 "island": ["running": island.running, "searching": island.searching, "notes": island.editingNotes, "resultsMs": island.lastResultsMs], "folders": folderIcons.debugState, "appIcons": iconWatch.debugState,
                                 "focus": focusGuard.on, "timer": focus.running, "alarms": alarms.list.count,
-                                "widgets": widgets.debugState, "load": load.debug, "weather": weather.debug, "hotkey": searchKey?.registered ?? false, "hotkeyName": searchKeyName, "search": files.debugState]
+                                "hotkey": searchKey?.registered ?? false, "hotkeyName": searchKeyName, "search": files.debugState]
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: dir.appendingPathComponent("status.json")) }
     }
-    private func quit() { notes.flush(); NSApp.terminate(nil) }
+    private func quit() { board.stopWriting(); island.closeNotes(); notes.flush(); NSApp.terminate(nil) }
+    func applicationWillTerminate(_ note: Notification) { notes.flush() }
 }
 
 // The still of the room as the system desktop picture (lock screen, Mission Control),

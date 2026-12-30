@@ -4,7 +4,7 @@ import AppKit
 // a folder in ~/Koding (or a name for a new one), minutes, or a clock time. Typing on the home page
 // gives one list of apps, files, folders and commands, best first.
 struct Command {
-    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, photo, tray, app, lock }
+    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, tray, app, lock }
     var title: String
     var subtitle: String = ""
     var icon: Icon
@@ -22,13 +22,13 @@ struct Command {
 }
 
 final class Launcher {
-    enum List { case root, claude, code, newFolder, photos, shelf, timer, alarm, focus }
+    enum List { case root, claude, code, newFolder, shelf, timer, alarm, focus }
     private(set) var list: List = .root
     var fill: ((String) -> Void)?
     var onList: ((List) -> Void)?
-    var notes: Notes?
-    var openNotes: (() -> Void)?
-    var photos: Photos?
+    var notes: Stickies?
+    /// The notes page, on this sticky or on any.
+    var openNotes: ((String?) -> Void)?
     var shelf: Shelf?
     /// The names of files and apps, and what was opened before.
     var index: SearchIndex?
@@ -43,7 +43,7 @@ final class Launcher {
     private let alarms: Alarms
     private let focus: FocusGuard
     private let pet: PetController
-    /// Maestro, Maestra, the live wallpaper and quitting: on and off from the search.
+    /// Maestro, Maestra and quitting: on and off from the search.
     var switches: (() -> [Command])?
     let favorites = Favorites()
 
@@ -62,7 +62,6 @@ final class Launcher {
         case .claude: return "Claude Code"
         case .code: return "VS Code"
         case .newFolder: return "Folder baru"
-        case .photos: return "Rak foto"
         case .shelf: return "Laci"
         case .timer: return "Timer"
         case .alarm: return "Alarm"
@@ -74,7 +73,6 @@ final class Launcher {
         case .root: return "Cari aplikasi, file, atau perintah"
         case .claude, .code: return "Pilih folder di Koding"
         case .newFolder: return "Nama folder baru di Koding"
-        case .photos: return "Pilih bingkai"
         case .shelf: return "Cari di laci"
         case .timer: return "Berapa menit? Misal 10 atau 10 masak"
         case .alarm: return "Jam berapa? Misal 6.30 atau 7.30 bangun"
@@ -102,7 +100,6 @@ final class Launcher {
         case .claude: return filter(folderRows(claude: true), q)
         case .code: return filter(folderRows(claude: false), q)
         case .newFolder: return newFolderRows(text)
-        case .photos: return filter(photoRows(), q)
         case .shelf: return shelfRows(q)
         case .timer: return timerRows(q)
         case .alarm: return alarmRows(q)
@@ -115,7 +112,7 @@ final class Launcher {
     private func home() -> [Command] {
         let inShelf = shelf?.count ?? 0
         return [
-            Command(title: "Catatan", icon: .notes, keepOpen: true) { [weak self] in self?.openNotes?() },
+            Command(title: "Catatan", icon: .notes, keepOpen: true) { [weak self] in self?.openNotes?(nil) },
             Command(title: "Laci", icon: .tray, hint: inShelf > 0 ? "\(inShelf)" : "", keepOpen: true) { [weak self] in self?.enter(.shelf) },
             Command(title: "Claude Code", icon: .terminal, keepOpen: true) { [weak self] in self?.enter(.claude) },
             Command(title: "VS Code", icon: .code, keepOpen: true) { [weak self] in self?.enter(.code) },
@@ -155,13 +152,9 @@ final class Launcher {
                             enter: "Pilih folder", keepOpen: true) { [weak self] in self?.enter(.code) })
         rows.append(Command(title: "Folder baru di Koding", subtitle: "Dibuat lalu dibuka di VS Code", icon: .folder, keywords: "baru new folder buat bikin proyek project",
                             enter: "Beri nama", keepOpen: true) { [weak self] in self?.enter(.newFolder) })
-        rows.append(Command(title: "Catatan", subtitle: "Tertulis di papan tulis kamar", icon: .notes, keywords: "catatan notes note todo tulis papan tulis daftar", enter: "Buka", keepOpen: true) { [weak self] in self?.openNotes?() })
+        rows.append(Command(title: "Catatan", subtitle: "Sticky notes di papan", icon: .notes, keywords: "catatan notes note todo tulis papan sticky daftar", enter: "Buka", keepOpen: true) { [weak self] in self?.openNotes?(nil) })
         rows.append(Command(title: "Laci", subtitle: "Tempat menaruh file sementara", icon: .tray, keywords: "laci file taruh simpan sementara drop shelf ambil pindah",
                             enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.shelf) })
-        if photos != nil {
-            rows.append(Command(title: "Rak foto", subtitle: "Pasang fotomu di rak kamar", icon: .photo, keywords: "rak foto bingkai gambar photo frame",
-                                enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.photos) })
-        }
         rows.append(Command(title: "Timer", subtitle: "Hitung mundur dalam menit", icon: .timer, keywords: "timer hitung mundur menit pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.timer) })
         rows.append(Command(title: "Alarm", subtitle: "Berbunyi pada jam tertentu", icon: .alarm, keywords: "alarm bangun jam pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.alarm) })
         if !focus.on {
@@ -208,6 +201,15 @@ final class Launcher {
             c.id = id
             found.append((s + 6 + usage.boost(id), c))
         }
+        // stickies: by name, or by a word written on them
+        for n in notes?.all ?? [] where !n.blank {
+            let lines = NoteLines.parse(n.text).map(\.words).filter { !$0.isEmpty }
+            let name = Match.bytes(n.name).withUnsafeBufferPointer { Match.score(w, name: $0) }
+            let inside = q.count < 3 ? nil : lines.compactMap { l in Match.bytes(l).withUnsafeBufferPointer { Match.score(w, name: $0) }.map { ($0 * 0.55, l) } }.max { $0.0 < $1.0 }
+            guard let s = [name, inside?.0].compactMap({ $0 }).max() else { continue }
+            let hit = name == nil ? inside!.1 : lines.dropFirst().prefix(3).joined(separator: ", ")
+            found.append((s + 8, Command(title: n.name, subtitle: "Sticky" + (hit.isEmpty || hit == n.name ? "" : " · " + hit), icon: .notes, enter: "Buka", keepOpen: true) { [weak self] in self?.openNotes?(n.id) }))
+        }
         for (a, s) in apps?.find(w) ?? [] {
             let id = "app:" + a.url.path
             // more than a file can gain by being new, so an app comes first when both fit as well
@@ -233,7 +235,7 @@ final class Launcher {
 
         // the ways out for a text that isn't the name of anything
         if notes != nil, top.isEmpty {
-            out.append(Command(title: "Catat “\(raw)”", subtitle: "Muncul di papan catatan", icon: .notes, enter: "Catat", hint: "⌘N") { [weak self] in self?.quickNote(raw) })
+            out.append(Command(title: "Catat “\(raw)”", subtitle: "Jadi sticky di papan", icon: .notes, enter: "Catat", hint: "⌘N") { [weak self] in self?.addNote(raw) })
         }
         if q.count >= 2, top.isEmpty {
             let lead = ["putar", "play", "lagu", "spotify"].contains(first)
@@ -254,12 +256,11 @@ final class Launcher {
         return out
     }
 
-    /// ⌘N: one more line on the board.
+    /// ⌘N: what was typed becomes a sticky on the board.
     var onNoted: (() -> Void)?
-    func quickNote(_ text: String) {
+    func addNote(_ text: String) {
         guard let notes, !text.isEmpty else { return }
-        let sep = notes.text.isEmpty || notes.text.hasSuffix("\n") ? "" : "\n"
-        notes.set(notes.text + sep + "- " + text)
+        notes.add("# " + text)
         onNoted?()
     }
 
@@ -298,16 +299,6 @@ final class Launcher {
         // all of them in one drag, and a way to empty the drawer
         return [Command(title: "Semua \(urls.count) file", subtitle: "Seret baris ini untuk mengambil semuanya sekaligus", icon: .tray, enter: "Buka semua", alt: { [weak shelf] in shelf?.clear() }, altLabel: "Kosongkan laci",
                         files: urls, fromShelf: true) { FileActions.open(urls) }] + rows
-    }
-
-    private func photoRows() -> [Command] {
-        guard let photos else { return [] }
-        return (0..<Photos.count).map { i in
-            let slot = photos.slots[i]
-            return Command(title: "Bingkai \(i + 1) · \(Photos.places[i])", subtitle: slot?.name ?? "Gambar bawaan", icon: .photo,
-                           keywords: "bingkai foto \(i + 1)", enter: "Pilih foto",
-                           alt: slot == nil ? nil : { [weak photos] in photos?.clear(i) }, altLabel: "Kembalikan gambarnya") { [weak photos] in photos?.choose(i) }
-        }
     }
 
     private func newFolderRows(_ raw: String) -> [Command] {

@@ -1,9 +1,28 @@
 #!/bin/zsh
-# Tests of the parts that need no screen (search, usage, keys), compiled into one small program.
+# Tests of the parts that need no screen, as two small programs built and run side by side:
+# Search (search, usage, keys) and Board (the notes, their layout, the print).
 set -euo pipefail
 here=${0:A:h}
 build=${here:h}/build/tests
 mkdir -p $build
 source $here/swift-flags.sh $build
-swiftc -O -target arm64-apple-macos26.0 $flags $here/Sources/Search/{Match,SearchIndex,Usage}.swift $here/Sources/Notes.swift $here/Sources/Island/IslandKeys.swift $here/Tests/*.swift -o $build/tests
-$build/tests
+src=$here/Sources
+search=($src/Search/{Match,SearchIndex,Usage}.swift $src/Island/IslandKeys.swift)
+board=($src/NoteStyle.swift $src/Board/{Stickies,NoteLines,BoardLayout}.swift $src/Room/Grade.swift)
+# Search is timed, so it is optimised; Board only has to be right, so it builds faster without
+typeset -A level=(Search -O Board -Onone)
+run() { # run <name> <files…>: built again only when one of its files changed, always run
+  local name=$1; shift
+  local files=($@ $here/Tests/Check.swift $here/Tests/$name/*.swift)
+  if [[ ! -x $build/$name || -n $(find $files $here/test.sh -newer $build/$name) ]]; then
+    swiftc $level[$name] -target arm64-apple-macos26.0 $flags $files -o $build/$name || return 1
+  fi
+  $build/$name $here
+}
+run Search $search > $build/search.txt 2>&1 & a=$!
+run Board $board > $build/board.txt 2>&1 & b=$!
+bad=0
+wait $a || bad=1
+wait $b || bad=1
+for f in search board; do print -- "── $f"; cat $build/$f.txt; done
+exit $bad

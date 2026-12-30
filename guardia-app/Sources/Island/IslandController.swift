@@ -5,7 +5,7 @@ import SwiftUI
 // place for everything: apps, files, commands, the drawer, notes. It also rings alarms.
 // The views are SwiftUI (IslandRoot); this is the panel, the keyboard, the pointer and the order
 // of things.
-final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewDelegate {
+final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// The largest the island gets, with room for its shadow.
     static let stage = CGSize(width: 760, height: 580)
 
@@ -15,10 +15,12 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     private var hosting: IslandHosting!
     private let field = NSTextField()
     private let noteScroll = NSScrollView()
-    private let noteView = NSTextView()
+    private let noteView = NoteTextView(width: IslandState.noteText.width)
     let rowViews = NSMapTable<NSNumber, NSView>.strongToWeakObjects()
 
-    var notes: Notes?
+    var notes: Stickies?
+    /// The sticky that is open, and what was on it then.
+    private var note: (id: String, was: String)?
     var shelf: Shelf?
     var timer: FocusTimer?
     var launcher: Launcher?
@@ -41,6 +43,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     private var foldWork: DispatchWorkItem?
     private var shrinkWork: DispatchWorkItem?
     private var noticeWork: DispatchWorkItem?
+    private var goneWork: DispatchWorkItem?
     private var tick: Timer?
     private var keyMonitor: Any?
     private var observing = false
@@ -84,38 +87,23 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         host.stage.addSubview(field)
     }
 
-    /// The notes page: plain text, a line per point.
+    /// The notes page: the text of the open sticky.
     private func buildNotes() {
+        let box = IslandState.noteText
         noteScroll.drawsBackground = false
         noteScroll.hasVerticalScroller = true
         noteScroll.scrollerStyle = .overlay
         noteScroll.borderType = .noBorder
         noteScroll.isHidden = true
-        noteView.drawsBackground = false
-        noteView.isRichText = false
-        noteView.allowsUndo = true
-        noteView.isAutomaticQuoteSubstitutionEnabled = false
-        noteView.isAutomaticDashSubstitutionEnabled = false
-        noteView.isAutomaticTextReplacementEnabled = false
-        noteView.isContinuousSpellCheckingEnabled = false
-        noteView.insertionPointColor = UI.nsBlue
-        noteView.textContainerInset = NSSize(width: 0, height: 4)
-        noteView.textContainer?.lineFragmentPadding = 0
-        noteView.isVerticallyResizable = true
-        noteView.autoresizingMask = [.width]
-        let para = NSMutableParagraphStyle()
-        para.minimumLineHeight = 23; para.maximumLineHeight = 23
-        noteView.defaultParagraphStyle = para
-        noteView.delegate = self
         noteScroll.documentView = noteView
-        let box = IslandState.noteText
         noteScroll.frame = box.offsetBy(dx: (IslandController.stage.width - IslandState.width) / 2, dy: IslandState.gap(of: .notes))
-        // the text view keeps the scroll view's width (it starts at zero and would wrap every letter)
-        noteView.minSize = box.size
-        noteView.maxSize = NSSize(width: box.width, height: .greatestFiniteMagnitude)
-        noteView.textContainer?.containerSize = NSSize(width: box.width, height: .greatestFiniteMagnitude)
-        noteView.textContainer?.widthTracksTextView = true
-        noteView.frame = NSRect(origin: .zero, size: box.size)
+        noteView.textContainerInset = NSSize(width: 0, height: 6)
+        noteView.minSize = NSSize(width: 0, height: box.height)
+        noteView.setFrameSize(NSSize(width: box.width, height: box.height))
+        noteView.look = .island
+        noteView.setAccessibilityLabel("Isi catatan")
+        noteView.onText = { [weak self] t in guard let self, let n = self.note else { return }; self.notes?.set(n.id, text: t) }
+        noteView.onPens = { [weak self] p in self?.put(\.noteTags, p) }
         host.stage.addSubview(noteScroll)
     }
 
@@ -370,8 +358,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     private func leaveNotes() {
         guard editingNotes else { return }
         editingNotes = false
-        notes?.set(noteView.string)
-        notes?.flush()
+        shut()
         noteScroll.isHidden = true
     }
 
@@ -504,7 +491,8 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
             updateKeys()
             say(n == 0 ? "Sudah ada di Laci" : "Masuk Laci ✓")
         }
-        case .quickNote: let t = field.stringValue.trimmingCharacters(in: .whitespaces); closeSearch(); launcher?.quickNote(t)
+        case .newNote where editingNotes: newNote()
+        case .newNote: let t = field.stringValue.trimmingCharacters(in: .whitespaces); closeSearch(); launcher?.addNote(t)
         case .edit(let e):
             switch e {
             case .copy: editor?.copy(nil)
@@ -643,16 +631,20 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     }
 
     // ------------------------------------------------------------------ notes
-    func openNotes() {
-        guard !editingNotes, let notes else { return }
-        leaveSearch()
-        editingNotes = true
-        noteView.string = notes.text
-        NoteStyle.paint(noteView)
-        state.noteEmpty = noteView.string.isEmpty
+    /// The notes page, on this sticky or on the one that was open last.
+    func openNotes(_ id: String? = nil) {
+        guard let notes else { return }
+        if !editingNotes {
+            leaveSearch()
+            editingNotes = true
+            put(\.noteGone, false)
+        } else { shut() }
+        // an empty board starts with a sticky to write on
+        let n = id.flatMap { notes[$0] } ?? state.noteOpen.flatMap { notes[$0] } ?? notes.all.first ?? notes.add()
+        listNotes()
+        show(n)
         refresh()
         takeKeys(noteView)
-        noteView.moveToEndOfDocument(nil)
     }
 
     func closeNotes() {
@@ -662,33 +654,87 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         refresh()
     }
 
-    func textDidChange(_ notification: Notification) {
-        NoteStyle.paint(noteView)
-        put(\.noteEmpty, noteView.string.isEmpty)
-        notes?.set(noteView.string)
+    private func show(_ n: Stickies.Sticky) {
+        note = (n.id, n.text)
+        noteView.show(n.text)
+        put(\.noteOpen, n.id); put(\.notePaper, n.colour); put(\.noteTags, noteView.pens)
+        noteView.scrollRangeToVisible(noteView.selectedRange())
+    }
+    /// The open sticky back on the board; an empty one goes.
+    private func shut() {
+        guard let n = note else { return }
+        note = nil
+        notes?.close(n.id, was: n.was)
     }
 
-    // the buttons light up for the words under the caret
-    func textViewDidChangeSelection(_ notification: Notification) { if editingNotes { put(\.noteTags, Set(NoteStyle.active(in: noteView))) } }
+    func selectNote(_ id: String) {
+        guard note?.id != id else { return }
+        shut()
+        guard let n = notes?[id] else { return }
+        show(n)
+        panel.makeFirstResponder(noteView)
+    }
+    func newNote() {
+        guard let notes else { return }
+        shut()
+        show(notes.add())
+        panel.makeFirstResponder(noteView)
+    }
+    func paperNote(_ colour: String) {
+        guard let n = note else { return }
+        notes?.set(n.id, colour: colour)
+        put(\.notePaper, colour)
+        panel.makeFirstResponder(noteView)
+    }
+    func discardNote() {
+        guard let n = note, let notes, let s = notes[n.id] else { return }
+        let i = notes.all.firstIndex(of: s) ?? 0
+        note = nil
+        notes.remove(n.id)
+        if !s.blank { sayGone() }
+        // the one that took its place
+        show(notes.all.isEmpty ? notes.add() : notes.all[min(i, notes.all.count - 1)])
+        panel.makeFirstResponder(noteView)
+    }
+    func putBackNote() {
+        goneWork?.cancel()
+        put(\.noteGone, false)
+        guard let s = notes?.putBack() else { return }
+        shut()
+        show(s)
+        panel.makeFirstResponder(noteView)
+    }
+    private func sayGone() {
+        put(\.noteGone, true)
+        goneWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.put(\.noteGone, false) }
+        goneWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    }
 
-    /// A style button: on the selected words, or the caret's whole line.
+    /// The names in the list: the stickies changed.
+    func listNotes() {
+        guard editingNotes, let notes else { return }
+        put(\.noteList, notes.all.map { .init(id: $0.id, name: $0.name, colour: $0.colour) })
+    }
+
+    /// A pen: on the selected words, or the caret's whole line.
     func styleNotes(_ tag: String) {
-        NoteStyle.apply(tag, in: noteView)
-        put(\.noteTags, Set(NoteStyle.active(in: noteView)))
+        noteView.pen(tag)
         panel.makeFirstResponder(noteView)
     }
 
     func fill(_ text: String) { field.stringValue = text; updateResults(reset: true); field.currentEditor()?.moveToEndOfDocument(nil) }
 
     // ------------------------------------------------------------------ for `Guardia --snapshot`
-    struct Preview { var search: String?; var list: Launcher.List = .root; var notes: String?; var hover = false; var dropping = 0; var dragging = false; var selected: Int? }
+    struct Preview { var search: String?; var list: Launcher.List = .root; var note: String?; var hover = false; var dropping = 0; var dragging = false; var selected: Int? }
     /// The island in some state, as an image, without taking the keyboard or touching the screen.
     func picture(_ p: Preview) -> NSBitmapImageRep? {
-        searching = p.search != nil; editingNotes = p.notes != nil
+        searching = p.search != nil; editingNotes = p.note != nil
         hover = p.hover; dropping = p.dropping; dragging = p.dragging
-        field.isHidden = p.search == nil; noteScroll.isHidden = p.notes == nil
+        field.isHidden = p.search == nil; noteScroll.isHidden = p.note == nil
         if let q = p.search { launcher?.enter(p.list); field.stringValue = q; updateResults(reset: true); if let s = p.selected { state.selected = s; updateKeys() } }
-        if let t = p.notes { noteView.string = t; NoteStyle.paint(noteView); state.noteEmpty = t.isEmpty; state.noteTags = Set(NoteStyle.active(in: noteView)) }
+        if let id = p.note, let n = notes?[id] { listNotes(); show(n) }
         countShelf()
         refresh(animated: false)
         host.setFrameSize(panel.frame.size)

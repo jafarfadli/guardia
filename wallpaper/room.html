@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>kamar</title>
+<style>
+  @font-face { font-family: "Shantell Sans"; src: url(fonts/ShantellSans-latin.woff2) format("woff2"); font-weight: 300 800; }
+  @font-face { font-family: "Alfa Slab One"; src: url(fonts/AlfaSlabOne-latin.woff2) format("woff2"); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #222; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+</style></head><body><canvas id="view"></canvas>
+<script type="module">
+// room.html?mood=sore draws one mood; scripts/render-room.mjs saves all of them for the app
+import { TOKENS } from './src/tokens.gen.js';
+import { Grader } from './src/grade.js';
+import { drawRoom, light, GEOMETRY, MOODS, INK_SKIP, W, H, D } from './src/room.js';
+await Promise.all(['800 20px "Shantell Sans"', '700 20px "Shantell Sans"', '20px "Alfa Slab One"'].map((f) => document.fonts.load(f)));
+const view = document.getElementById('view');
+view.width = W * D; view.height = H * D;
+const grader = new Grader(view, TOKENS);
+const canvas = () => { const c = document.createElement('canvas'); c.width = W * D; c.height = H * D; return c; };
+const print = (c, mood) => { const m = MOODS[mood]; grader.bake(c, { warm: m.warm, cool: m.cool, glow: m.glow, inkSkip: INK_SKIP }); grader.frame(1); };
+
+const room = async (mood, type, quality) => {
+  const c = canvas(); drawRoom(c, mood); print(c, mood);
+  if (!type) return null;
+  const b = new Uint8Array(await (await new Promise((ok) => view.toBlob(ok, type, quality))).arrayBuffer());
+  let out = ''; for (let i = 0; i < b.length; i += 32768) out += String.fromCharCode(...b.subarray(i, i + 32768));
+  return btoa(out);
+};
+// flat patches through the same light and grade, for the app's own grade to be checked against
+const patches = (mood) => {
+  const c = canvas(), g = c.getContext('2d'), n = 12, m = 8, cols = ['#F3D77C', '#EDB1A2', '#AFCADB', '#BFD09A', '#F0E4C8', '#2B1C14', '#EFE5CF', '#7E3B2B', '#37694C', '#22302C', '#A9D58B', '#C4604C', '#D28A45', '#808080', '#5C7590', '#FFFFFF'];
+  const cw = W / n, ch = H / m, list = [];
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const col = cols[(i * 5 + j * 3) % cols.length]; g.fillStyle = col; g.fillRect(i * cw * D, j * ch * D, cw * D, ch * D); list.push({ x: (i + 0.5) * cw, y: (j + 0.5) * ch, from: col }); }
+  light(c, mood); print(c, mood);
+  const o = canvas().getContext('2d', { willReadFrequently: true }); o.drawImage(view, 0, 0);
+  for (const p of list) {
+    const d = o.getImageData((p.x - 14) * D, (p.y - 14) * D, 28 * D, 28 * D).data, t = [0, 0, 0];
+    for (let k = 0; k < d.length; k += 4) for (let q = 0; q < 3; q++) t[q] += d[k + q];
+    p.to = t.map((v) => Math.round((v / (d.length / 4)) * 10) / 10);
+  }
+  return list;
+};
+window.__room = { room, patches, GEOMETRY, MOODS, INK_SKIP, grade: TOKENS.grade };
+await room(new URLSearchParams(location.search).get('mood') ?? 'sore');
+window.__guardia = { ready: true };
+</script></body></html>

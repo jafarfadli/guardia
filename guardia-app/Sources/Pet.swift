@@ -1,9 +1,10 @@
 import AppKit
 
-// Maestro and Maestra live on the floor line (the top of the Dock, or the bottom of the screen
-// when the Dock hides), and now and then on top of a window. Sprites come from pet/ (rendered by
-// scripts/render-assets.mjs): one set of poses, two coats. How they rest follows what goes on
-// around them (Mood); Household (Household.swift) has the two of them play together.
+// Maestro and Maestra live on the floor of the room, on the desktop: behind every window, so they
+// are never in the way, and still while windows cover them. They come out in front, onto the top
+// of the Dock, only when an alarm rings and (Maestro) in focus mode. Sprites come from pet/
+// (scripts/render-assets.mjs): one set of poses, two coats, printed in the light of the room. How
+// they rest follows what goes on around them (Mood); Household has the two of them play together.
 final class PetController {
     /// Who this is: the sprites, the size, the temper.
     struct Cat {
@@ -13,16 +14,16 @@ final class PetController {
         // Maestra: sleeps sooner and naps through typing, walks less, plays no bongo, puts up
         // with petting longer, leaves Claude to Maestro
         let lazy: Bool
-        static let maestro = Cat(name: "Maestro", sprites: "pet", scale: 0.56, lazy: false)
-        static let maestra = Cat(name: "Maestra", sprites: "maestra", scale: 0.52, lazy: true)
+        static let maestro = Cat(name: "Maestro", sprites: "pet", scale: 0.72, lazy: false)
+        static let maestra = Cat(name: "Maestra", sprites: "maestra", scale: 0.68, lazy: true)
     }
     /// What goes on around them: it changes how they rest, and whether they bother to walk.
-    struct Mood: Equatable { var rain = false, music = false, lowBattery = false, hot = false, claude = false }
+    struct Mood: Equatable { var music = false, lowBattery = false, hot = false, claude = false }
 
     // One sheet per animation; frames are picked with contentsRect so the sheet uploads once.
-    struct Anim { let sheet: CGImage; let count: Int; let fps: Double; let loop: Bool }
+    struct Anim { let file: URL; let count: Int; let fps: Double; let loop: Bool }
     enum State { case idle, walk, sleep, tap, purr, dangle, fall, stretch, leap, swipe, meow, startle, stalk, bite, beg, eat, groom }
-    private enum Jump { case tab, laser, perch(CGWindowID, CGRect) }
+    private enum Jump { case tab, laser }
 
     let cat: Cat
     private let panel: NSPanel
@@ -51,20 +52,24 @@ final class PetController {
     private var afterWalk: (() -> Void)?
     private var loop: Timer?
     private var last = CACurrentMediaTime()
-    private var hiddenForFullScreen = false
-    // over Chrome in full screen he stays (he guards it in focus mode), on the screen's bottom
-    // edge: full screen hides the Dock, though the screen still reports room kept for it
+    /// In front of the windows, on the Dock's edge; at home he is on the room's floor.
+    private(set) var out = false
+    /// Focus mode: he guards Chrome.
+    var guarding = false { didSet { if guarding != oldValue { station() } } }
+    // over Chrome in full screen he stands on the screen's bottom edge: full screen hides the Dock,
+    // though the screen still reports room kept for it
     private var noDock = false
-    private var fullScreenClock: Double = 0
-    // one leap from where he is: onto a Chrome tab (focus mode), at the cursor, onto a window
+    private var stationClock: Double = 0
+    // whether any of him can be seen; hidden behind windows, nothing ticks
+    private var seen = false
+    // one leap from where he is: onto a Chrome tab (focus mode), at the cursor
     private var pounce: (from: CGPoint, to: CGPoint, t0: Double, dur: Double, kind: Jump)?
     private var onHit: (() -> Void)?
     private var swipingUp = false
-    // on top of a window: its id and frame (screen coords), while it stays put and uncovered
-    private(set) var perch: (id: CGWindowID, rect: CGRect)?
-    private var perchClock: Double = 0
-    // asleep for a while whatever the keyboard does (a nap, a sleep on a window)
+    // asleep for a while whatever the keyboard does (a nap)
     private(set) var napping = false
+    // she sleeps in her bed; now and then either of them just sits down
+    private var inBed = false, loafing = false
     // the alarm rang: he meows until it is dismissed (a click on him dismisses it)
     private var alerting: (() -> Void)?
     private var begging = false
@@ -73,8 +78,6 @@ final class PetController {
     private var mealClock: Double = 25
     private var nextShout: Double = 0
     var mood = Mood() { didSet { if mood != oldValue { moodChanged() } } }
-    /// He landed on a window (Household: two cats, one window).
-    var onPerch: ((PetController) -> Void)?
     var size: CGSize { CGSize(width: cell.width * scale, height: cell.height * scale) }
     // from the window's bottom edge down to the paws
     private var feet: CGFloat { (cell.height - cellGround) * scale }
@@ -85,8 +88,7 @@ final class PetController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .floating
-        // every desktop; over an app in full screen he is put away (see checkFullScreen)
+        panel.level = PetController.home
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
@@ -101,6 +103,51 @@ final class PetController {
         loadSprites()
     }
 
+    private static let home = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
+
+    // ------------------------------------------------------------------ the room
+    private var room: Room.Geometry?, grade: Grade?
+    /// The light of the room: the sprites are printed in it, each when it is first needed.
+    func live(in g: Room.Geometry, _ light: Grade) {
+        room = g; grade = light
+        sheets = [:]; making = []; floorCache = nil
+        shown.frame = -1
+    }
+
+    // a pose as it looks in some light; at night there are steps of light round the lamp
+    private struct Print: Hashable { let anim: String, step: Int }
+    private var sheets: [Print: CGImage] = [:], making: Set<Print> = []
+    private static let press = DispatchQueue(label: "id.guardia.pet", qos: .userInitiated)
+    private var glow: Int { grade?.step(at: roomPlace) ?? 0 }
+    private var roomPlace: CGPoint {
+        guard let room else { return .zero }
+        let f = screen.frame
+        return RoomFit(f.size, room).inRoom(CGPoint(x: pos.x + size.width / 2 - f.minX, y: f.maxY - pos.y - size.height / 2))
+    }
+
+    /// The sheet of a pose in this light, or nil while it is being printed.
+    private func sheet(_ name: String) -> CGImage? {
+        guard let a = anims[name] else { return nil }
+        let key = Print(anim: name, step: glow)
+        if let s = sheets[key] { return s }
+        guard !making.contains(key) else { return nil }
+        making.insert(key)
+        // in front of windows there is no lamp: the light of the middle of the room will do
+        let at = roomPlace, g = grade, px = CGSize(width: size.width * CGFloat(a.count) * 2, height: size.height * 2)
+        PetController.press.async { [weak self] in
+            let raw = CGImageSourceCreateWithURL(a.file as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+            let done = raw.flatMap { r in g.map { $0.tint(r, at: at, size: px) } ?? r }
+            DispatchQueue.main.async {
+                guard let self, self.making.remove(key) != nil, let done else { return }
+                // the poses used most stay; the rest is printed again when it comes up
+                if self.sheets.count > 14 { self.sheets = self.sheets.filter { ["idle", "walk", "sleep"].contains($0.key.anim) && $0.key.step == key.step } }
+                self.sheets[key] = done
+                self.place()
+            }
+        }
+        return nil
+    }
+
     private func loadSprites() {
         guard let dir = Bundle.main.resourceURL?.appendingPathComponent(cat.sprites),
               let data = try? Data(contentsOf: dir.appendingPathComponent("pet.json")),
@@ -109,8 +156,9 @@ final class PetController {
         cell = CGSize(width: c["w"] as? Double ?? 200, height: c["h"] as? Double ?? 160)
         cellGround = CGFloat(c["groundY"] as? Double ?? 150)
         for (name, a) in list {
-            guard let img = NSImage(contentsOf: dir.appendingPathComponent("\(name).png"))?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
-            anims[name] = Anim(sheet: img, count: max(1, a["frames"] as? Int ?? 1), fps: a["fps"] as? Double ?? 8, loop: a["loop"] as? Bool ?? true)
+            let file = dir.appendingPathComponent("\(name).png")
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            anims[name] = Anim(file: file, count: max(1, a["frames"] as? Int ?? 1), fps: a["fps"] as? Double ?? 8, loop: a["loop"] as? Bool ?? true)
         }
     }
 
@@ -125,39 +173,37 @@ final class PetController {
         panel.setContentSize(s)
         view.frame = CGRect(origin: .zero, size: s)
         sprite.frame = view.bounds
-        let g = groundOrigin()
-        // he starts right of the middle, she left of it
-        pos = CGPoint(x: (screen.visibleFrame.minX + screen.visibleFrame.maxX) / 2 + (cat.lazy ? -220 : 160), y: g)
-        place()
-        // put up only off a full-screen Space: a window first shown on one stays bound to it and
-        // never shows on the desktop again
-        hiddenForFullScreen = true
-        checkFullScreen()
-        last = CACurrentMediaTime()
-        interval = 0
-        schedule(1.0 / 20)
+        // he starts right of the middle, she by her bed
+        let f = screen.frame
+        pos = CGPoint(x: cat.lazy ? bedX - 150 : f.minX + f.width * 0.42, y: groundOrigin())
         set(.idle, for: 3)
+        place()
+        last = CACurrentMediaTime()
+        Spaces.onDesktop { [weak self] in
+            guard let self, self.running else { return }
+            self.panel.orderFrontRegardless()
+            self.look()
+        }
         // if the loop ever stops ticking (it froze once after an off/on), start it again
         watchdog = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            guard let self, self.running, CACurrentMediaTime() - self.last > 2 else { return }
+            guard let self, self.running, self.seen, CACurrentMediaTime() - self.last > 2 else { return }
             self.interval = 0
             self.schedule(1.0 / 10)
         }
         watchdog?.tolerance = 1
-        if !observingSpaces {
-            observingSpaces = true
-            let nc = NSWorkspace.shared.notificationCenter
-            for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
-                nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    self?.checkFullScreen()
-                    self?.checkPerch()
-                    // the window list settles a moment after a space switch
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.checkFullScreen() }
-                }
+        guard !observing else { return }
+        observing = true
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [weak self] _ in self?.look() }
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.out || self.wanted else { return }
+                self.station()
+                // the window list settles a moment after a space switch
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.station() }
             }
         }
     }
-    private var observingSpaces = false
+    private var observing = false
 
     func stop() {
         guard running else { return }
@@ -166,96 +212,51 @@ final class PetController {
         watchdog?.invalidate(); watchdog = nil
         interval = 0
         landHit()
-        perch = nil
         begging = false
         alerting = nil
+        seen = false
         balloon.hide()
         panel.orderOut(nil)
+        sheets = [:]
     }
 
-    // A panel that doesn't activate its app still shows over full-screen apps, whatever its
-    // collection behaviour says. So: when an app fills the whole screen, put him away, except
-    // over Chrome, where he walks the bottom edge instead (in a full-screen Space, no Dock).
-    private func checkFullScreen() {
+    /// Behind windows he stands still, and moves on when he can be seen again.
+    private func look() {
+        let v = running && panel.isVisible && panel.occlusionState.contains(.visible)
+        guard v != seen else { return }
+        seen = v
+        if v { last = CACurrentMediaTime(); interval = 0; schedule(1.0 / 10) } else { loop?.invalidate(); loop = nil; interval = 0; balloon.hide(); landHit() }
+    }
+
+    // ------------------------------------------------------------------ at home, or out in front
+    private var wanted: Bool { alerting != nil || guarding }
+    // Out in front he shows over apps in full screen too (a panel that doesn't activate its app
+    // does, whatever its collection behaviour says). Only Chrome has him there; over anything else
+    // in full screen he stays at home.
+    private func station() {
         guard running else { return }
-        let fs = PetController.fullScreen(on: screen)
-        seenFullScreen = fs.map { ($0.space ? "space " : "window ") + $0.apps.joined(separator: " ") } ?? "-"
-        let stay = fs?.apps.contains("com.google.Chrome") ?? false
-        let hide = fs != nil && !stay
-        let dockless = stay && fs?.space == true
-        if dockless != noDock {
-            noDock = dockless
-            floorCache = nil
-            // a lower floor: he drops to it; a higher one: he is simply there
-            if dockless && ![.dangle, .fall, .leap].contains(state) && !swipingUp { perch = nil; vy = 0; set(.fall, for: 5) }
+        let fs = wanted ? Spaces.fullScreen(on: screen) : nil, chrome = fs?.apps.contains("com.google.Chrome") ?? false
+        let front = wanted && (fs == nil || chrome), dockless = front && fs?.space == true
+        guard front != out || dockless != noDock else { return }
+        let was = groundOrigin()
+        if front != out {
+            out = front
+            panel.level = out ? .floating : PetController.home
+            balloon.level = out ? .floating : NSWindow.Level(rawValue: PetController.home.rawValue + 1)
+            if panel.isVisible { panel.orderFrontRegardless() }
         }
-        guard hide != hiddenForFullScreen else { return }
-        hiddenForFullScreen = hide
-        if hide { landHit(); perch = nil; balloon.hide(); panel.orderOut(nil) } else { panel.orderFrontRegardless() }
-    }
-    private var seenFullScreen = "-"
-
-    /// What fills the screen: the apps of the full-screen Space showing on it (`space`: macOS
-    /// hides the Dock there), or on an ordinary desktop the app in front when one of its windows
-    /// covers the whole screen. Nil when neither. Window sizes alone can't tell full screen:
-    /// Chrome splits itself there into toolbar windows and a page window below them.
-    static func fullScreen(on screen: NSScreen) -> (apps: [String], space: Bool)? {
-        if let apps = fullScreenSpaceApps(on: screen) { return (apps, true) }
-        return fullScreenApp(on: screen).map { ([$0], false) }
-    }
-
-    // SkyLight, the window server's private framework, loaded at run time and only read: its
-    // list of Spaces says which one each display shows and whose it is.
-    private typealias MainConnection = @convention(c) () -> Int32
-    private typealias CopySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
-    private static let copySpaces: (() -> [[String: Any]]?)? = {
-        guard let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW),
-              let c = dlsym(h, "SLSMainConnectionID") ?? dlsym(h, "CGSMainConnectionID"),
-              let s = dlsym(h, "SLSCopyManagedDisplaySpaces") ?? dlsym(h, "CGSCopyManagedDisplaySpaces") else { return nil }
-        let connection = unsafeBitCast(c, to: MainConnection.self), copy = unsafeBitCast(s, to: CopySpaces.self)
-        return { copy(connection())?.takeRetainedValue() as? [[String: Any]] }
-    }()
-
-    /// The bundle ids of the apps in the full-screen Space `screen` shows now (two in Split
-    /// View), or nil when it shows an ordinary desktop or the Spaces can't be read.
-    private static func fullScreenSpaceApps(on screen: NSScreen) -> [String]? {
-        guard let displays = copySpaces?() else { return nil }
-        let uuid = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
-            .flatMap { CGDisplayCreateUUIDFromDisplayID($0.uint32Value)?.takeRetainedValue() }
-            .map { CFUUIDCreateString(nil, $0) as String } ?? ""
-        // one entry per display ("Main" for all of them when displays share their Spaces)
-        let display = displays.first { ($0["Display Identifier"] as? String)?.caseInsensitiveCompare(uuid) == .orderedSame } ?? displays.first
-        // type 4 is a full-screen Space; its tiles are the apps in it
-        guard let space = display?["Current Space"] as? [String: Any], (space["type"] as? Int) == 4 else { return nil }
-        let tiles = ((space["TileLayoutManager"] as? [String: Any])?["TileSpaces"] as? [[String: Any]]) ?? []
-        let pids = ([space["pid"]] + tiles.map { $0["pid"] }).compactMap { ($0 as? NSNumber)?.int32Value }
-        return Set(pids).compactMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
-    }
-
-    /// The bundle id of the app in front when one of its windows covers the whole screen (a
-    /// window as big as the screen, no full-screen Space), else nil.
-    static func fullScreenApp(on screen: NSScreen) -> String? {
-        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              let main = NSScreen.screens.first,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
-        // window bounds are in top-left coordinates, measured from the main screen's top
-        let target = CGRect(x: screen.frame.minX, y: main.frame.maxY - screen.frame.maxY, width: screen.frame.width, height: screen.frame.height)
-        for w in list {
-            guard (w[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier, (w[kCGWindowLayer as String] as? Int) == 0,
-                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
-            let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-            if r.minX <= target.minX + 2 && r.minY <= target.minY + 2 && r.maxX >= target.maxX - 2 && r.maxY >= target.maxY - 2 {
-                return app.bundleIdentifier ?? "?"
-            }
-        }
-        return nil
+        noDock = dockless
+        floorCache = nil
+        inBed = false
+        // a lower floor: he drops to it; a higher one: he is simply there
+        if groundOrigin() < was, ![.dangle, .fall, .leap].contains(state), !swipingUp { vy = 0; set(.fall, for: 5) }
+        look()
     }
 
     /// For `guardia://status`: what the cat is doing and when its loop last ticked.
     var debugState: [String: Any] {
         ["running": running, "state": "\(state)", "anim": anim, "x": Double(pos.x), "y": Double(pos.y), "lastTickAgo": CACurrentMediaTime() - last,
-         "hiddenForFullScreen": hiddenForFullScreen, "noDock": noDock, "fullScreen": seenFullScreen, "visible": panel.isVisible,
-         "perch": perch.map { Int($0.id) } ?? 0, "napping": napping, "begging": begging, "alerting": alerting != nil,
+         "seen": seen, "out": out, "noDock": noDock, "inBed": inBed, "sheets": sheets.count, "window": panel.windowNumber, "napping": napping, "begging": begging, "alerting": alerting != nil,
          "balloon": balloon.text ?? "-"]
     }
 
@@ -278,34 +279,38 @@ final class PetController {
         let now = CACurrentMediaTime()
         if let f = floorCache, now - f.at < 2 { return (f.ground, f.bounds) }
         let s = screen
-        let floor = !noDock && s.visibleFrame.minY > s.frame.minY + 8 ? s.visibleFrame.minY : s.frame.minY + 2
+        let floor = !out ? onScreen(y: room?.floor ?? 811) : !noDock && s.visibleFrame.minY > s.frame.minY + 8 ? s.visibleFrame.minY : s.frame.minY + 2
         let g = floor - feet
         let b = (s.frame.minX + 8)...max(s.frame.minX + 9, s.frame.maxX - size.width - 8)
         floorCache = (g, b, now)
         return (g, b)
     }
-    // on a window, its top edge is the floor and its width the room to walk
-    private func groundOrigin() -> CGFloat { perch.map { $0.rect.maxY - feet } ?? floorInfo().ground }
-    private var bounds: ClosedRange<CGFloat> {
-        guard let p = perch else { return floorInfo().bounds }
-        let lo = p.rect.minX - size.width * 0.2
-        return lo...max(lo + 1, p.rect.maxX - size.width * 0.8)
+    /// A height in the room, on this screen.
+    private func onScreen(y: CGFloat) -> CGFloat {
+        guard let room else { return screen.frame.minY + 89 }
+        return screen.frame.maxY - RoomFit(screen.frame.size, room).onScreen(CGRect(x: 0, y: y, width: 0, height: 0)).minY
     }
+    /// Where she lies in her bed.
+    private var bedX: CGFloat {
+        guard let room else { return screen.frame.midX }
+        return screen.frame.minX + RoomFit(screen.frame.size, room).onScreen(CGRect(x: room.bed.x, y: 0, width: 0, height: 0)).minX - size.width / 2
+    }
+    private func groundOrigin() -> CGFloat { inBed && !out ? onScreen(y: room?.bed.floor ?? 800) - feet : floorInfo().ground }
+    private var bounds: ClosedRange<CGFloat> { floorInfo().bounds }
 
     // ------------------------------------------------------------------ for Household
     var x: CGFloat { pos.x }
-    var visible: Bool { running && !hiddenForFullScreen }
+    var visible: Bool { running && seen }
     var asleep: Bool { state == .sleep }
     /// Not busy with anything: Household may have him play.
     var free: Bool {
-        visible && perch == nil && grab == nil && alerting == nil && !begging && pounce == nil && afterWalk == nil && !swipingUp
+        visible && grab == nil && alerting == nil && !begging && pounce == nil && afterWalk == nil && !swipingUp
             && [.idle, .walk].contains(state)
     }
 
     /// Walk (or run) to `x`; `then` runs on arriving. Returns where he will stop.
     @discardableResult
     func go(to x: CGFloat, speed: CGFloat = 1, then: (() -> Void)? = nil) -> CGFloat {
-        if perch != nil { perch = nil }
         napping = false
         targetX = min(max(x, bounds.lowerBound), bounds.upperBound)
         set(.walk, for: max(20, Double(abs(targetX - pos.x) / (27 * speed)) + 3))
@@ -324,18 +329,18 @@ final class PetController {
     // ------------------------------------------------------------------ what goes on around him
     private func moodChanged() {
         guard running else { return }
-        // stop walking in the rain, on an empty battery, in the heat
-        if state == .walk && afterWalk == nil && (mood.rain || mood.lowBattery || mood.hot) { set(.idle, for: 4) }
+        // stop walking on an empty battery, in the heat
+        if state == .walk && afterWalk == nil && (mood.lowBattery || mood.hot) { set(.idle, for: 4) }
         if state == .idle { set(.idle, for: max(1, until.timeIntervalSinceNow)) }
     }
 
     // resting looks different with what goes on: the first that holds wins
     private var restAnim: String {
-        let pick = mood.lowBattery ? "flop" : mood.hot ? "hot" : mood.rain ? "loaf" : mood.music ? "bob" : mood.claude && !cat.lazy ? "watch" : "idle"
+        let pick = mood.lowBattery ? "flop" : mood.hot ? "hot" : mood.music ? "bob" : mood.claude && !cat.lazy ? "watch" : loafing ? "loaf" : "idle"
         return anims[pick] != nil ? pick : "idle"
     }
 
-    /// Lightning: a jump in fright.
+    /// A jump in fright.
     func startle() {
         guard visible, ![.dangle, .fall, .leap, .beg, .eat].contains(state), !swipingUp, onHit == nil else { return }
         napping = false
@@ -361,52 +366,54 @@ final class PetController {
 
     /// An alarm or a timer rang: to the middle of the screen, meowing until it is dismissed.
     func alert(dismiss: @escaping () -> Void) {
-        guard running, !hiddenForFullScreen else { return }
+        guard running else { return }
         alerting = dismiss
         begging = false
-        if perch != nil { getDown() } else if ![.dangle, .fall, .leap].contains(state) && !swipingUp { answerAlert() }
+        station()
+        guard out else { alerting = nil; return }
+        if ![.dangle, .fall, .leap].contains(state) && !swipingUp { answerAlert() }
     }
     func alertEnd() {
         guard alerting != nil else { return }
         alerting = nil
         balloon.hide()
         if state == .meow || state == .walk { set(.idle, for: 3) }
+        station()
     }
     private func answerAlert() {
         let mid = screen.frame.midX - size.width / 2 + (cat.lazy ? 70 : -50)
         go(to: mid, speed: 2.4) { [weak self] in self?.set(.meow, for: .infinity) }
     }
 
-    /// A nap: asleep for a while whatever the keyboard does.
+    /// A nap: asleep for a while whatever the keyboard does. She has a bed for it.
     func nap(for seconds: Double) {
-        guard visible, perch == nil else { return }
+        guard visible else { return }
+        rest { [weak self] in self?.napping = true; self?.set(.sleep, for: seconds) }
+    }
+    private func rest(_ sleep: @escaping () -> Void) {
         afterWalk = nil
-        napping = true
-        set(.sleep, for: seconds)
+        guard cat.lazy, !out, room != nil else { sleep(); return }
+        go(to: bedX) { [weak self] in self?.facing = -1; sleep(); self?.inBed = true }
     }
 
     /// guardia://pet/try/meal: ask for food now, whatever the time; …/feed: as a click on the bowl.
     func askForFood() { mealKey = "coba"; beg() }
     func feedNow() { if begging { feed() } }
-    /// guardia://pet/try/climb: up onto the window in front now, if there is one to sit on.
-    func climbNow() { if visible, perch == nil, [.idle, .walk].contains(state) { _ = climb() } }
-
     // ------------------------------------------------------------------ public nudges
     func celebrate() { if state != .dangle { set(.purr, for: 4) } }
 
     /// Focus mode closed a tab: a quick paw swipe where he stands.
     func swipeHere() {
-        guard running, !hiddenForFullScreen, ![.dangle, .fall].contains(state) else { return }
+        guard visible, ![.dangle, .fall].contains(state) else { return }
         set(.swipe, for: anims["swipe"].map { Double($0.count) / $0.fps } ?? 0.5)
     }
 
     /// Leap onto `feet` (screen coordinates, the bottom of a Chrome tab), swipe, and call `hit`
     /// as the paw lands; then he falls back to the floor. False when nobody would see it (he's
-    /// off, put away for a full-screen app, or the tab is on another screen): close it then.
+    /// off, behind an app in full screen, or the tab is on another screen): close it then.
     func pounce(on feet: CGPoint, hit: @escaping () -> Void) -> Bool {
-        guard running, !hiddenForFullScreen, panel.isOnActiveSpace, onHit == nil,
+        guard visible, out, panel.isOnActiveSpace, onHit == nil,
               screen.frame.insetBy(dx: 4, dy: 4).contains(feet), ![.dangle, .fall].contains(state) else { return false }
-        perch = nil
         lift = 0
         let to = CGPoint(x: feet.x - size.width / 2, y: feet.y - self.feet)
         // quick: a third of a second for a short hop, never much more than half a second
@@ -451,6 +458,7 @@ final class PetController {
         state = s
         until = Date().addingTimeInterval(seconds)
         if s != .walk { speed = 1; afterWalk = nil }
+        if s != .sleep { inBed = false }
         let name: String
         switch s {
         case .idle: name = restAnim
@@ -465,14 +473,6 @@ final class PetController {
         let dt = min(0.3, now - last)
         last = now
 
-        // put away behind a full-screen app: nothing to draw, just look again now and then
-        if hiddenForFullScreen {
-            fullScreenClock += dt
-            if fullScreenClock > 1 { fullScreenClock = 0; checkFullScreen() }
-            schedule(1.0 / 2)
-            return
-        }
-
         // input: a keypress resets "seconds since last key down" (no Input Monitoring needed)
         let keyIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
         let anyIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
@@ -482,13 +482,12 @@ final class PetController {
         feel(now: now, dt: dt)
         mealClock += dt
         if mealClock > 30 { mealClock = 0; checkMeal(anyIdle) }
-        if perch != nil { perchClock += dt; if perchClock > 0.5 { perchClock = 0; checkPerch() } }
 
         switch state {
         case .idle:
             if alerting != nil { answerAlert() }
             else if begging { if Date() < begUntil { set(.beg, for: begUntil.timeIntervalSinceNow) } else { giveUpMeal() } }
-            else if anyIdle > (cat.lazy ? 60 : 120) { napping = false; set(.sleep, for: .infinity) }
+            else if anyIdle > (cat.lazy ? 60 : 120) { napping = false; rest { [weak self] in self?.set(.sleep, for: .infinity) } }
             else if Date() > until { decide() }
         case .walk:
             let dir: CGFloat = targetX > pos.x ? 1 : -1
@@ -551,12 +550,6 @@ final class PetController {
                 case .laser:
                     pounce = nil
                     set(.swipe, for: swipe)
-                case .perch(let id, let rect):
-                    pounce = nil
-                    perch = (id, rect)
-                    perchClock = 0
-                    set(.idle, for: 3)
-                    onPerch?(self)
                 }
             }
         case .swipe:
@@ -569,8 +562,7 @@ final class PetController {
         }
         let aloft = [.dangle, .fall, .leap].contains(state) || swipingUp
         if !aloft { pos.y = groundOrigin() + lift; pos.x = min(max(pos.x, bounds.lowerBound), bounds.upperBound) }
-        fullScreenClock += dt
-        if fullScreenClock > 2 { fullScreenClock = 0; checkFullScreen() }
+        if out { stationClock += dt; if stationClock > 2 { stationClock = 0; station() } }
 
         // animate (taps advance per key instead of by time; running turns the walk faster)
         if let a = anims[anim], state != .tap, state != .leap {
@@ -604,23 +596,13 @@ final class PetController {
     private func decide() {
         let m = NSEvent.mouseLocation
         let r = Double.random(in: 0...1)
-        // up on a window: a nap, a few steps, or back down
-        if perch != nil {
-            if r < 0.3 { napping = true; set(.sleep, for: Double.random(in: 60...180)) }
-            else if r < 0.55 { getDown() }
-            else if r < 0.75 { targetX = CGFloat.random(in: bounds); set(.walk, for: 12) }
-            else { set(.idle, for: Double.random(in: 6...12)) }
-            return
-        }
-        let restless = !(mood.rain || mood.lowBattery || mood.hot)
+        loafing = false
+        let restless = !(mood.lowBattery || mood.hot)
         // she walks less; he walks less while he watches Claude work
         let walky = (cat.lazy ? 0.45 : 1) * (mood.claude && !cat.lazy ? 0.5 : 1)
         if cat.lazy && r < 0.06 {
-            napping = true
-            set(.sleep, for: Double.random(in: 90...240))
-        } else if restless && r > 0.94, climb() {
-            // up onto the window in front
-        } else if restless && m.y < groundOrigin() + 160, abs(m.x - pos.x) > 80, r < 0.35 * walky {
+            nap(for: Double.random(in: 90...240))
+        } else if restless && m.y < groundOrigin() + 160, abs(m.x - pos.x) > 80, r < 0.35 * walky, out || Spaces.desktop(at: m) {
             // curious about the cursor near the floor
             targetX = min(max(m.x - size.width / 2, bounds.lowerBound), bounds.upperBound)
             set(.walk, for: 20)
@@ -630,7 +612,8 @@ final class PetController {
             targetX = min(max(t, bounds.lowerBound), bounds.upperBound)
             set(.walk, for: 20)
         } else {
-            set(.idle, for: Double.random(in: 5...10))
+            loafing = r > (cat.lazy ? 0.75 : 0.92)
+            set(.idle, for: Double.random(in: 5...10) * (loafing ? 2.5 : 1))
         }
     }
 
@@ -651,7 +634,7 @@ final class PetController {
         let m = cursor
         defer { lastMouse = m }
         // petting: the cursor stroking slowly over him, no button down (a quick wiggle is the laser)
-        let over = bodyRect.contains(m) && NSEvent.pressedMouseButtons == 0 && grab == nil
+        let over = bodyRect.contains(m) && NSEvent.pressedMouseButtons == 0 && grab == nil && open(m)
         let moved = hypot(m.x - lastMouse.x, m.y - lastMouse.y)
         if over && moved > 0.5 && moved < 500 * CGFloat(max(dt, 0.02)) { stroked += moved; lastStroke = now }
         if now - lastStroke < 0.6 { petTime += dt } else if now - lastStroke > 1.5 { stroked = 0; petTime = 0 }
@@ -677,8 +660,10 @@ final class PetController {
     // guardia://pet/try/laser: a pretend cursor wiggling in front of him for a moment
     private var dot: CGPoint?
     private var cursor: CGPoint { dot ?? NSEvent.mouseLocation }
+    // at home the pointer over some window is none of his business
+    private func open(_ p: CGPoint) -> Bool { out || dot != nil || Spaces.desktop(at: p) }
     func playLaser() {
-        guard visible, perch == nil else { return }
+        guard visible else { return }
         let x0 = pos.x + size.width / 2 + facing * 150, y = groundOrigin() + feet + 30, t0 = CACurrentMediaTime()
         Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] t in
             let e = CACurrentMediaTime() - t0
@@ -693,7 +678,7 @@ final class PetController {
         trail.append((now, m))
         trail.removeAll { now - $0.t > 1.5 }
         let dist = abs(m.x - (pos.x + size.width / 2))
-        laserNear = perch == nil && inStrip(m) && dist < 800
+        laserNear = inStrip(m) && dist < 800 && trail.contains { $0.p != m } && open(m)
         guard laserNear, alerting == nil, !begging, grab == nil, !mood.lowBattery else { return }
         let resting = [.idle, .tap, .purr].contains(state) && afterWalk == nil
         let moving = trail.count >= 2 && hypot(m.x - trail[trail.count - 2].p.x, m.y - trail[trail.count - 2].p.y) > 2
@@ -744,62 +729,10 @@ final class PetController {
         go(to: pos.x + away * 300, speed: 2.4)
     }
 
-    // ------------------------------------------------------------------ up on a window
-    private func climb() -> Bool {
-        guard let t = PetController.perchTarget(on: screen, size: size, avoidAbove: screen.frame.maxY - size.height - 12) else { return false }
-        let x = min(max(pos.x, t.rect.minX + 6), t.rect.maxX - size.width - 6)
-        leap(to: CGPoint(x: x, y: t.rect.maxY - feet), kind: .perch(t.id, t.rect))
-        return true
-    }
-
-    /// Off the window, down to the floor.
-    func getDown() {
-        guard perch != nil else { return }
-        perch = nil
-        napping = false
-        vy = 0
-        set(.fall, for: 5)
-    }
-
-    /// The front window of the app in front, when it's an ordinary one with room above it.
-    private static func perchTarget(on screen: NSScreen, size: CGSize, avoidAbove top: CGFloat) -> (id: CGWindowID, rect: CGRect)? {
-        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              let main = NSScreen.screens.first,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
-        for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && (w[kCGWindowLayer as String] as? Int) == 0 {
-            guard let r = cocoaRect(w, main: main), let id = w[kCGWindowNumber as String] as? CGWindowID else { continue }
-            // the app's front window, or none: big enough, on this screen, its top below the screen's
-            guard r.width >= 320, r.height >= 200, screen.frame.intersects(r), r.maxY < top, r.maxY > screen.visibleFrame.minY + 140 else { return nil }
-            return (id, r)
-        }
-        return nil
-    }
-
-    private static func cocoaRect(_ w: [String: Any], main: NSScreen) -> CGRect? {
-        guard let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { return nil }
-        let h = b["Height"] ?? 0
-        return CGRect(x: b["X"] ?? 0, y: main.frame.maxY - (b["Y"] ?? 0) - h, width: b["Width"] ?? 0, height: h)
-    }
-
-    /// Still there, still where it was, nothing in front of where he sits? Otherwise down he goes.
-    private func checkPerch() {
-        guard let p = perch, let main = NSScreen.screens.first else { return }
-        guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], p.id) as? [[String: Any]])?.first,
-              (info[kCGWindowIsOnscreen as String] as? Bool) == true, let r = PetController.cocoaRect(info, main: main),
-              abs(r.minX - p.rect.minX) < 1, abs(r.maxY - p.rect.maxY) < 1, abs(r.width - p.rect.width) < 1 else { getDown(); return }
-        let seat = CGRect(x: pos.x + size.width * 0.2, y: p.rect.maxY, width: size.width * 0.6, height: size.height * 0.6)
-        let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements], p.id) as? [[String: Any]] ?? []
-        let me = ProcessInfo.processInfo.processIdentifier
-        for w in above where (w[kCGWindowLayer as String] as? Int) == 0 && (w[kCGWindowOwnerPID as String] as? Int32) != me
-            && (w[kCGWindowOwnerName as String] as? String) != "borders" {
-            if let wr = PetController.cocoaRect(w, main: main), wr.intersects(seat) { getDown(); return }
-        }
-    }
-
     // ------------------------------------------------------------------ mealtime
     // At noon and at seven in the evening, while someone is at the Mac: by the bowl, asking.
     private func checkMeal(_ anyIdle: Double) {
-        guard !begging, running, !hiddenForFullScreen, alerting == nil, perch == nil, afterWalk == nil,
+        guard !begging, visible, alerting == nil, afterWalk == nil,
               [.idle, .walk].contains(state), anyIdle < 60, !mood.lowBattery else { return }
         let c = Calendar.current.dateComponents([.year, .month, .day, .hour], from: Date())
         guard let meal = c.hour == 12 ? "siang" : c.hour == 19 ? "malam" : nil else { return }
@@ -813,8 +746,6 @@ final class PetController {
         begging = true
         begUntil = Date().addingTimeInterval(25 * 60)
         nextShout = 0
-        // up on a window: down first, and he asks where he lands
-        if perch != nil { getDown(); return }
         let spot = screen.frame.midX - size.width / 2 + (cat.lazy ? 90 : -90)
         go(to: spot, speed: 1.6) { [weak self] in
             guard let self, self.begging else { return }
@@ -837,29 +768,32 @@ final class PetController {
     }
 
     // ------------------------------------------------------------------ drawing
-    private var shown: (anim: String, frame: Int, facing: CGFloat, pos: CGPoint) = ("", -1, 0, .zero)
+    private var shown: (anim: String, frame: Int, facing: CGFloat, step: Int, pos: CGPoint) = ("", -1, 0, 0, .zero)
     private func place() {
         // only touch the window server when something actually changed
         let p = CGPoint(x: pos.x.rounded(), y: pos.y.rounded())
-        if shown.anim != anim || shown.frame != frame || shown.facing != facing {
+        let now = glow
+        if shown.anim != anim || shown.frame != frame || shown.facing != facing || shown.step != now, let a = anims[anim], let s = sheet(anim) {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            if let a = anims[anim] {
-                if shown.anim != anim { sprite.contents = a.sheet }
+            do {
+                if shown.anim != anim || shown.step != now || shown.frame < 0 { sprite.contents = s }
                 let w = 1 / CGFloat(a.count)
                 sprite.contentsRect = CGRect(x: CGFloat(min(frame, a.count - 1)) * w, y: 0, width: w, height: 1)
             }
             sprite.setAffineTransform(CGAffineTransform(scaleX: facing, y: 1))
             CATransaction.commit()
+            shown.anim = anim; shown.frame = frame; shown.facing = facing; shown.step = now
+            placeBalloon()
         }
-        if shown.pos != p || shown.facing != facing { panel.setFrameOrigin(p); placeBalloon() }
-        shown = (anim, frame, facing, p)
+        if shown.pos != p { shown.pos = p; panel.setFrameOrigin(p); placeBalloon() }
     }
 
     // For `Guardia --snapshot`: the sprite layer showing one frame, rendered off screen at 2x.
     func snapshot(_ name: String, frame i: Int) -> CGImage? {
         anim = name; frame = i
         sprite.frame = CGRect(origin: .zero, size: size)
+        while sheet(name) == nil, anims[name] != nil { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         place()
         let k: CGFloat = 2
         guard let ctx = CGContext(data: nil, width: Int(size.width * k), height: Int(size.height * k), bitsPerComponent: 8, bytesPerRow: 0,
@@ -890,7 +824,7 @@ final class PetController {
         guard grab != nil else { return }
         if !dragged {
             dragged = true; swipingUp = false; landHit()
-            perch = nil; napping = false; lift = 0; begging = false
+            napping = false; lift = 0; begging = false
             set(.dangle, for: .infinity)
         }
         let m = NSEvent.mouseLocation

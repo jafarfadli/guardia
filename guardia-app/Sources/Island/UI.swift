@@ -65,7 +65,6 @@ extension Command.Icon {
         case .stop: return "stop.fill"
         case .home: return "house.fill"
         case .notes: return "note.text"
-        case .photo: return "photo.fill"
         case .tray: return "tray.full.fill"
         case .app: return "app.fill"
         case .lock: return "lock.fill"

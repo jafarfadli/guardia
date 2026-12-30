@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "themes": "node scripts/build-themes.mjs",
-    "preview": "node scripts/preview.mjs"
+    "room": "node scripts/render-room.mjs",
+    "cats": "node scripts/render-assets.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^23.11.1"

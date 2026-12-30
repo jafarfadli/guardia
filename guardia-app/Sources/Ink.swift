@@ -107,10 +107,29 @@ enum Ink {
         }
     }
 
+    static func ellipse(_ r: CGRect, from a0: Double = 0, to a1: Double = .pi * 2) -> [CGPoint] {
+        (0...48).map { let a = a0 + (a1 - a0) * Double($0) / 48; return CGPoint(x: r.midX + r.width / 2 * cos(a), y: r.midY + r.height / 2 * sin(a)) }
+    }
+
+    /// A box edge by edge, each line a touch past its corner.
+    static func box(_ r: CGRect, width: CGFloat, color: NSColor, seed: Int, over: CGFloat = 1.6, in ctx: CGContext) {
+        edges([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)], width: width, color: color, seed: seed, over: over, in: ctx)
+    }
+    static func edges(_ pts: [CGPoint], width: CGFloat, color: NSColor, seed: Int, over: CGFloat = 1.6, in ctx: CGContext) {
+        for i in pts.indices {
+            let a = pts[i], b = pts[(i + 1) % pts.count], d = hypot(b.x - a.x, b.y - a.y)
+            guard d > 0.5 else { continue }
+            let u = CGPoint(x: (b.x - a.x) / d, y: (b.y - a.y) / d)
+            let o0 = over * CGFloat(0.65 + 0.45 * hash(seed &* 31 &+ i)), o1 = over * CGFloat(0.65 + 0.45 * hash(seed &* 57 &+ i))
+            stroke([CGPoint(x: a.x - u.x * o0, y: a.y - u.y * o0), CGPoint(x: b.x + u.x * o1, y: b.y + u.y * o1)], width: width, color: color, seed: seed + i * 13, taper: 0.5, wobble: 0.55, in: ctx)
+        }
+    }
+
+    /// Shantell Sans is one variable font: the weight is a number on its axis, 300 to 800.
     static func font(_ size: CGFloat, weight: NSFont.Weight = .bold) -> NSFont {
-        let base = NSFont(name: Theme.lettering, size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
-        // Shantell Sans is variable: ask for the weight through the descriptor
-        let desc = base.fontDescriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight]])
-        return NSFont(descriptor: desc, size: size) ?? base
+        guard let base = NSFont(name: Theme.lettering, size: size) else { return NSFont.systemFont(ofSize: size, weight: weight) }
+        let w = weight.rawValue >= NSFont.Weight.heavy.rawValue ? 800 : weight.rawValue >= NSFont.Weight.bold.rawValue ? 700 : weight.rawValue >= NSFont.Weight.semibold.rawValue ? 600 : weight.rawValue >= NSFont.Weight.medium.rawValue ? 500 : 400
+        let wght = 0x77676874 // 'wght'
+        return NSFont(descriptor: base.fontDescriptor.addingAttributes([.variation: [wght: w]]), size: size) ?? base
     }
 }

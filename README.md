@@ -1,13 +1,14 @@
 # Guardia
 
-Desktop Mac ini sekarang adalah satu ruangan yang digambar seperti **komik yang dicetak di kertas tua** (lihat [DESIGN.md](DESIGN.md)). Cahaya di ruangan mengikuti matahari dan cuaca sungguhan di tempatmu. Kamarnya kecil dan dilihat dari dekat, supaya yang penting terbaca dari seberang layar. Barang-barangnya ikut hidup: catatanmu dan kotak-kotak hijau GitHub di papan tulis, kalender sobek, koneksi internet di layar iMac, jarum baterai, lampu lalu lintas yang menunjukkan seberapa sibuk Mac, foto-fotomu di rak, piringan hitam yang sedang diputar, dan dua kucing yang tinggal di lantai: Maestro yang oren dan Maestra yang tuxedo.
+Desktop Mac ini adalah satu ruangan yang digambar seperti **komik yang dicetak di kertas tua** (lihat [DESIGN.md](DESIGN.md)): papan gabus berisi sticky notes, kotak-kotak GitHub, jarum CPU dan RAM, layar ping, dan dua kucing yang tinggal di lantainya, Maestro yang oren dan Maestra yang tuxedo. Di atasnya ada island hitam untuk mencari, membuka, dan mengatur semuanya.
 
 ## Isinya
 
 | Bagian | Apa | Di mana |
 |---|---|---|
-| Wallpaper hidup | Ruangan 3D yang dirender di **Blender** dengan shading cel (5 tingkat cahaya), garis tinta Freestyle yang dicetak paling akhir (tidak tertutup kabut berkas cahaya), dan grade cetak pudar. Ada 42 gambar sepanjang hari: pagi cahaya dingin dari jendela timur, sore berkas sinar matahari masuk lewat jendela sampai ke karpet dengan debu berkilau di dalamnya, malam lampu belajar yang berpendar dan lampu tumblr. Ditambah 6 gambar mendung untuk hari berawan atau hujan: tanpa berkas cahaya, ruangan sejuk. Kalender sobek (lengkap dengan pasaran Jawa), sampul lagu Spotify, foto-foto di rak, dan widget-widget kamar dicetak live di atasnya (lihat **Kamar** di bawah) | `blender/`, `wallpaper/` |
-| Maestro dan Maestra | Dua kucing chibi bergaya tinta: Maestro oren yang sibuk, Maestra tuxedo yang pemalas. Jalan-jalan di lantai di setiap desktop (disembunyikan saat ada app layar penuh di depan), ikut suasana (hujan, musik, baterai, Mac panas, Claude bekerja), main berdua, naik ke atas jendela. Saat mode fokus, Maestro menjaga Chrome | `pet/`, `guardia-app/Sources/Pet.swift`, `Household.swift` |
+| Kamar | Satu gambar datar dengan empat suasana yang mengikuti jam: pagi, siang, sore, malam. Di atasnya app menggambar sticky, GitHub, CPU, RAM, dan ping dengan tinta dan cetakan yang sama. Diam total saat tertutup jendela | `wallpaper/`, `guardia-app/Sources/Room/`, `Wallpaper.swift` |
+| Sticky notes | Ditulis langsung di desktop atau dari island | `guardia-app/Sources/Board/` |
+| Maestro dan Maestra | Dua kucing chibi bergaya tinta: Maestro oren yang sibuk, Maestra tuxedo yang pemalas. Tinggal di lantai kamar, di belakang jendela | `pet/`, `guardia-app/Sources/Pet.swift`, `Household.swift` |
 | Island | Kapsul hitam di tengah atas: jam, dengan lagu atau timer di sampingnya. **⌘Space** membukanya untuk mencari aplikasi, file, folder, dan perintah (menggantikan Spotlight), plus Catatan, Laci, Claude Code, VS Code, Timer, Alarm, Fokus. Gayanya ditulis di [docs/DESIGN-UI.md](docs/DESIGN-UI.md) | `guardia-app/Sources/Island/`, `Search/`, `Launcher.swift` |
 | Border jendela | Garis tinta di jendela aktif, garis pudar di jendela lain (JankyBorders) | `dotfiles/borders/` |
 | Tema app | **Guardia Hitam** untuk VS Code dan Ghostty; tema kertas untuk Spotify (Spicetify) dan Chrome | `dotfiles/` |
@@ -29,7 +30,7 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
   | Taruh di Laci | ⌘L | klik kanan |
   | Tampilkan di Finder | ⌘R | klik kanan |
   | Masukkan ke app lain | | seret barisnya (island mengecil supaya tidak menghalangi) |
-  | Simpan ketikan sebagai catatan | ⌘N | klik *Catat “…”* |
+  | Tempel ketikan di papan | ⌘N | klik *Catat “…”* |
 
   - Yang dicari adalah nama, bukan isi file. Dua kata juga bisa: `laporan ta` menemukan `Laporan bab 3` di dalam folder `TA`. Yang sering kamu buka naik ke atas.
   - Folder langsung di `~/Koding` terbuka di VS Code; ⌘↵ menawarkan Claude Code dan app lain.
@@ -37,59 +38,55 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
   - macOS bertanya sekali untuk Desktop, Documents, dan Downloads. Folder yang ditolak tidak ikut dicari, dan daftar hasil memberi tahu.
   - Perintah yang bisa diketik langsung: `timer 10 masak`, `alarm 7.30 bangun`, `fokus 25`, `claude <nama project>`, `putar <judul lagu>`, atau tempel link playlist Spotify untuk menyimpannya sebagai favorit.
 - **Delapan ubin** untuk yang sering dipakai: *Catatan, Laci, Claude Code, VS Code, Timer, Alarm, Fokus, Spotify*. Pilih dengan klik atau tombol panah. Lagu dan timer yang sedang berjalan tampil di atasnya, lengkap dengan tombolnya.
-  - **Catatan:** satu baris satu poin. Awali dengan `- ` untuk butir, `x ` untuk yang selesai, `# ` untuk judul. Tombol di atasnya mengatur warna, ukuran, dan gaya; tanpa pilihan, gayanya berlaku untuk satu baris. Isinya tertulis dengan kapur di papan tulis kamar dan disimpan di `~/.guardia/notes.txt`. Gaya juga bisa diketik: `{kuning tebal}kata{/}`. Kalau halamannya dikosongkan, isi terakhirnya disimpan di `~/.guardia/notes-sebelumnya.txt`.
+  - **Catatan:** semua sticky dalam satu daftar, untuk saat papannya tertutup jendela. ⌘N membuat yang baru.
   - **Laci:** tempat transit file. Seret file ke island, pindah ke desktop atau app lain, buka *Laci*, lalu seret keluar. Laci hanya mengingat letak file, tidak menyalinnya.
   - **VS Code** dan **Claude Code:** pilih folder di `~/Koding`. *Folder baru…* di daftar VS Code membuat foldernya sekalian.
-- Yang jarang dipakai ditemukan dengan mengetik namanya: *Maestro*, *Maestra*, *Wallpaper hidup*, *Rak foto*, *Pasang ulang ikon app*, *Keluar dari Guardia*.
+- Yang jarang dipakai ditemukan dengan mengetik namanya: *Maestro*, *Maestra*, *Pasang ulang ikon app*, *Keluar dari Guardia*.
 - **Terlipat**, island menampilkan jam, ditambah lagu, timer, jumlah file di Laci, atau baterai (hanya saat tinggal 20% atau kurang). Arahkan kursor ke sana untuk mengatur lagu atau menghentikan timer.
 - Kalau ada jendela yang menutupi tengah atas layar, island yang diam turun ke belakangnya. **Dorong kursor ke tepi atas tengah** untuk memunculkannya.
 
+**Papan catatan** (di wallpaper)
+- **Klik** papan yang kosong bertuliskan *klik untuk menulis*, atau **+** di pojoknya, untuk sticky baru. Klik sticky mana pun untuk menulis di situ. Esc, ⌘↵, atau klik di tempat lain untuk selesai.
+- **Baris pertama adalah judul.** Sticky yang isinya satu baris jadi kertas kecil. Setelah judul, Return membuat poin dengan kotak centang; Return di poin kosong mengakhiri daftar; Backspace di awal poin membuang kotaknya. Awali baris dengan `- ` untuk poin.
+- **Klik kotaknya** untuk mencentang. **Seret** untuk memindah. **×** di pojok (muncul saat kursor di atasnya) untuk membuang; *urungkan* muncul beberapa detik. Klik kanan untuk mengganti warna.
+- Saat menulis, di bawah kertas ada warna kertas, warna tinta, besar, tebal, garis bawah, lingkaran, coret, dan tempat sampah. Pilih kata dulu untuk mengubah kata itu saja; tanpa pilihan, gayanya berlaku untuk satu baris. ⌘B, ⌘U, dan ⌘Z juga jalan.
+- Yang tidak muat ditulis *+3 lagi*; hurufnya tidak pernah dikecilkan. Klik untuk melihat semuanya.
+- Tersimpan di `~/.guardia/notes/`, satu berkas teks per sticky. Yang dibuang pindah ke `~/.guardia/notes/dibuang/` (50 terakhir).
+
+**Panel di dinding**
+- **GitHub:** kontribusi 17 minggu terakhir (akun yang login di `gh`), berapa hari beruntun, dan hari ini dilingkari. Diperbarui tiap 30 menit. Commit ke **repo privat** hanya terhitung kalau di GitHub kamu menyalakan Settings → Public profile → **Include private contributions on my profile**.
+- **CPU:** seberapa sibuk prosesor, diperbarui tiap 5 detik.
+- **RAM:** angkanya memori yang terpakai (sama dengan *Memory Used* di Activity Monitor). Jarumnya menunjukkan seberapa sesak menurut macOS: merah berarti Mac mulai menukar memori ke disk, walaupun angkanya sama.
+- **PING** ke `1.1.1.1` tiap 5 detik: hijau di bawah 80 ms, kuning di bawah 200 ms, merah di atasnya, dan keterangan *lancar*, *agak lambat*, *n% hilang*, atau *putus*.
+- Semuanya berhenti saat desktop tertutup jendela.
+
 **Maestro dan Maestra**
-- Maestro oren dan sibuk. Maestra tuxedo (hitam, putih di tempat yang sama dengan krem Maestro, plus garis putih di dahi), sedikit lebih kecil, dan pemalas: lebih cepat tidur, suka tidur siang (mengetik tidak membangunkannya), jarang jalan, dan tidak ikut menepuk-nepuk.
-- Di aplikasi layar penuh mereka disembunyikan, kecuali di Chrome: di sana mereka tetap menemani (Maestro menjaga tab saat mode fokus) sambil berjalan di dasar layar, karena Dock sedang tersembunyi.
+- Maestro oren dan sibuk. Maestra tuxedo, sedikit lebih kecil, dan pemalas: jarang jalan, dan suka tidur siang di kasurnya di bawah lampu.
+- Mereka tinggal di lantai kamar, **di belakang jendela**, jadi tidak pernah menutupi pekerjaan. Mereka keluar ke depan hanya saat alarm atau timer berbunyi, dan Maestro juga saat mode fokus.
 - Klik untuk mengelus (mendengkur). Seret untuk mengangkat, lalu lepas dan dia jatuh ke lantai.
-- Saat kamu mengetik, Maestro menepuk-nepuk. Kalau Mac tidak disentuh (Maestra 1 menit, Maestro 2 menit), mereka tidur, lalu bangun sambil meregang.
 - Masing-masing bisa dimatikan atau dinyalakan sendiri dari pencarian island: ketik *Maestro* atau *Maestra*.
 
 Mereka ikut yang sedang terjadi di Mac:
-- **Claude bekerja:** Maestro duduk mengawasi layar. Begitu sebuah sesi Claude Code yang sudah bekerja 30 detik lebih mengembalikan giliran, dia mengeong dengan balon *"meong! NAMA: giliranmu"*.
-- **Hujan:** keduanya duduk meringkuk dan malas jalan. **Petir:** setiap kilat di jendela kamar membuat mereka melompat kaget.
-- **Musik** (Spotify/Music diputar): kepala mengangguk-angguk, ada not balok melayang.
-- **Baterai ≤20% tanpa charger:** rebahan lemas dengan baterai kosong di atas kepala. Dicolok charger: bangun dan meregang.
-- **Mac kepanasan** (lampu lalu lintas merah): lidah melet, uap panas di atas kepala.
+- **Claude bekerja:** Maestro duduk mengawasi. Begitu sebuah sesi Claude Code yang sudah bekerja 30 detik lebih mengembalikan giliran, dia mengeong dengan balon *"meong! NAMA: giliranmu"* (terlihat kalau desktopnya sedang terlihat).
+- **Kamu mengetik:** Maestro menepuk-nepuk. Kalau Mac tidak disentuh (Maestra 1 menit, Maestro 2 menit), mereka tidur.
+- **Musik** diputar: kepala mengangguk-angguk, ada not balok melayang.
+- **Baterai ≤20% tanpa charger:** rebahan lemas. Dicolok charger: bangun dan meregang.
+- **Mac kepanasan:** lidah melet, uap panas di atas kepala.
 - **Alarm atau timer berbunyi:** keduanya lari ke tengah layar dan mengeong (*"MEONG!"*) sampai kamu klik salah satu atau matikan di island.
-- **Jam makan** (sekitar jam 12 dan jam 19, saat kamu di depan Mac): mereka duduk di samping mangkuk enamel dan bilang *"lapar…"*. Klik kucingnya untuk memberi makan. Kalau 25 menit tidak diberi, mereka menyerah sampai jam makan berikutnya.
+- **Jam makan** (sekitar jam 12 dan jam 19): mereka duduk di samping mangkuk dan bilang *"lapar…"*. Klik kucingnya untuk memberi makan. Kalau 25 menit tidak diberi, mereka menyerah sampai jam makan berikutnya.
 
 Main denganmu:
-- **Laser:** bagian bawah layar adalah lantainya, dari tepi paling bawah (di atas Dock juga boleh) sampai kira-kira 160 pt di atas Dock. Gerakkan kursor di situ dekat mereka dan mereka menoleh ke kursor. Goyangkan ke kiri-kanan (tiga kali bolak-balik) dan mereka mengintai sambil menggoyangkan pantat, lalu menerkam dengan kaki mendarat di kursor. Selama kursor terus bergoyang, mereka terus menerkam. Kucing yang jauh berlari mendekat dulu. Maestra ikut main, sedikit lebih lambat, dan laser membangunkannya dari tidur siang.
+- **Laser:** gerakkan kursor di lantai kamar, dekat mereka, dan mereka menoleh ke kursor. Goyangkan ke kiri-kanan (tiga kali bolak-balik) dan mereka mengintai sambil menggoyangkan pantat, lalu menerkam dengan kaki mendarat di kursor. Selama kursor terus bergoyang, mereka terus menerkam. Kucing yang jauh berlari mendekat dulu. Maestra ikut main, sedikit lebih lambat, dan laser membangunkannya dari tidur siang.
 - **Elus:** usap kursor pelan di atas badannya (tanpa klik) dan dia mendengkur. Kelamaan (Maestro ±7 detik, Maestra ±12 detik), dia menggigit pelan lalu kabur.
-- **Naik jendela:** sesekali mereka melompat ke atas jendela yang sedang di depan, lalu duduk atau tidur di situ. Kalau jendelanya digeser, ditutup, atau tertutup jendela lain, mereka turun.
 
 Main berdua (kalau keduanya sedang santai):
 - kejar-kejaran;
 - yang satu menjilati kepala yang lain sementara yang dijilat mendengkur;
-- Maestro memukul-mukul ekor Maestra yang sedang tidur siang, lalu Maestra kaget dan balas mengejarnya;
-- saat kamu pergi, Maestra pindah dan tidur di samping Maestro;
-- kalau keduanya naik ke jendela yang sama, yang baru datang mendorong yang lain sampai jatuh.
+- Maestro memukul-mukul ekor Maestra yang sedang tidur siang, lalu Maestra kaget dan balas mengejarnya.
 
 **Mode fokus:** begitu tab Chrome yang sedang kamu lihat adalah Instagram, TikTok, YouTube, atau X, Maestro melompat ke tab itu dan langsung mencakarnya sampai tertutup, kira-kira sedetik. Island memberi tahu situs apa yang ditutup. Kalau Maestro sedang tidak terlihat (dimatikan, atau tersembunyi karena ada app layar penuh lain di depan), tabnya langsung ditutup tanpa lompatan.
 
-**Kamar** (widget di wallpaper)
-- **Papan tulis** besar di atas meja, ditulis dengan kapur:
-  - kiri: catatan dari island (kalau kosong, ada gambar Maestro tidur);
-  - kanan, di balik garis kapur: kotak-kotak hijau GitHub 13 minggu terakhir, sama seperti grafik kontribusi di github.com tapi berdiri. Satu baris satu minggu (terlama di atas), satu kolom satu hari (Minggu dulu), nama bulan di kiri, hari ini dilingkari. Makin hijau terang, makin banyak kontribusinya; tingkatnya diambil langsung dari GitHub (akun yang login di `gh`). Diperbarui tiap 30 menit.
-  - Commit ke **repo privat** hanya terhitung kalau di GitHub kamu menyalakan Settings → Public profile → **Include private contributions on my profile**. Tanpa itu, grafik publik dan papan ini tidak melihatnya, walaupun github.com menampilkannya untukmu saat kamu login.
-- **Kalender sobek** di samping papan: tanggal, hari, dan pasaran.
-- **Layar iMac**: koneksi internet. Guardia melakukan ping ke `1.1.1.1` tiap 15 detik; layar menampilkan hasil terakhir dalam ms (hijau di bawah 80 ms, kuning di bawah 200 ms, merah di atasnya), batang lima menit terakhir (× merah untuk ping yang tidak berbalas), dan keterangan *lancar*, *agak lambat*, *n% hilang*, atau *putus*. Kamar diperbarui sekali semenit, atau langsung saat koneksi putus atau kembali.
-- **Panel jarum** di dinding ujung kanan meja: baterai MAC, IPHONE, AIRPODS, dan satu lagi (iPad, Magic Mouse, Keyboard, atau Trackpad). Perangkat yang tidak tersambung jarumnya diam di bawah nol. Petir kecil berarti sedang dicas; angka merah berarti ≤20%.
-  - AirPods dan aksesori Bluetooth terbaca saat tersambung ke Mac.
-  - iPhone/iPad terbaca lewat kabel, atau lewat Wi-Fi setelah disiapkan sekali: colok iPhone ke Mac, pilih **Trust**, lalu di Finder pilih iPhone-nya dan centang **Show this iPhone when on Wi-Fi**. Setelah itu cukup satu jaringan Wi-Fi.
-- **Rak foto** di kanan: lima bingkai berisi foto pilihanmu (ketik *Rak foto* di island), di antara sirih gading, buku, kucing keramik, dan lilin. Sebelum kamu memilih, bingkainya berisi gambar.
-- **Lemari piringan hitam** di bawah rak foto: sampul lagu Spotify yang sedang diputar berdiri di atasnya, di samping pemutar piringan hitam.
-- **Lampu lalu lintas** di rak paling atas: seberapa sibuk Mac. Hijau = santai, kuning = sibuk (prosesor di atas 60%, memori mulai sesak, atau mulai panas), merah = berat (prosesor di atas 85%, memori kritis, atau panas).
-- **Jendela**: cuaca sungguhan di lokasi Mac (dari Open-Meteo). Cerah, berawan sebagian (awan lewat), mendung (ruangan sejuk tanpa berkas cahaya), hujan (hujan turun dan tetesan di kaca), badai (sesekali kilat), kabut. Malam yang cerah ada bintang.
-
-**Semua dari island**: Guardia tidak punya ikon di menu bar. Buka island (⌘Space) lalu ketik: *Mode fokus*, *Timer*, *Maestro* / *Maestra* untuk menyalakan atau mematikan kucing, *Wallpaper hidup*, atau *Keluar dari Guardia*. *Wallpaper hidup* yang dimatikan tidak mengembalikan wallpaper lama: ruangan dibekukan menjadi gambar diam dari saat itu (di semua Space, dan juga jadi gambar layar kunci), dan memori untuk halaman hidupnya dilepas.
+**Semua dari island**: Guardia tidak punya ikon di menu bar. Buka island (⌘Space) lalu ketik: *Mode fokus*, *Timer*, *Maestro* / *Maestra* untuk menyalakan atau mematikan kucing, atau *Keluar dari Guardia*.
 
 **Dari Terminal, Raycast, atau Shortcuts**:
 ```sh
@@ -99,25 +96,18 @@ open -g guardia://focus/25        # mode fokus 25 menit
 open -g guardia://stop            # hentikan timer dan mode fokus
 open -g guardia://pet/on          # nyalakan Maestro (pet/off untuk mematikan)
 open -g guardia://maestra/on      # nyalakan Maestra (maestra/off untuk mematikan)
-open -g guardia://pet/try/laser   # coba sekarang: laser, thunder, claude, meal, feed, chase, groom, swat, plug, climb
-open -g guardia://wallpaper/off   # bekukan wallpaper jadi gambar diam (wallpaper/on untuk hidup lagi)
+open -g guardia://pet/try/laser   # coba sekarang: laser, claude, meal, feed, chase, groom, swat, plug, nap
+open -g guardia://catatan/baru    # sticky baru di papan (catatan/tutup untuk selesai)
+open -g guardia://kamar/malam     # lihat suasana lain (pagi, siang, sore, malam; guardia://kamar kembali ikut jam)
 open -g guardia://playpause       # play / pause musik
 open -g guardia://status          # tulis keadaan app ke ~/.guardia/status.json
-open -g guardia://weather/rain    # coba cuaca di jendela (clear, partly, cloudy, rain, storm, fog) sampai laporan cuaca berikutnya
 ```
 
 ## Mengubah sesuatu
 
 - **Warna dan font**: edit `design/tokens.json`, lalu jalankan `node scripts/build-themes.mjs && ./install.sh`.
-- **Lokasi** (matahari dan cuaca): diambil dari lokasi Mac lewat Location Services. Kalau izinnya ditolak, dipakai `location` di `design/tokens.json` (bawaan: Jakarta). Ke layanan cuaca hanya dikirim posisi yang dibulatkan (±10 km).
-- **Ruangan**: dibangun lewat script di `blender/kamar/` (`room.py`, `props.py`, `lights.py`). File `blender/kamar.blend` bisa dibuka langsung di Blender untuk dilihat atau diutak-atik. Setelah mengubah script:
-  ```sh
-  blender -b --factory-startup --python blender/build.py -- --scale 0.5 --phase 1.53 --out build/blender/coba.png   # uji satu gambar
-  blender -b --factory-startup --python blender/render.py -- --scale 1.0 --save                                       # render ulang sehari penuh, cerah dan mendung (±1,5 jam)
-  blender -b --factory-startup --python blender/masks.py                                                             # mask widget dan jendela (setelah benda dipindah)
-  node scripts/preview.mjs --times 07:30,16:30,21:00                                                                  # lihat hasil akhirnya di build/preview/
-  node scripts/preview.mjs --times 21:00 --query "demo=1&weather=rain"                                                # dengan widget contoh dan hujan
-  ```
+- **Kamar**: digambar di `wallpaper/src/room.js` (letak barang di `GEOMETRY`, cahaya tiap suasana di `MOODS`). Setelah mengubahnya, `node scripts/render-room.mjs` menulis keempat gambar dan `room.json` yang dipakai app (tambahkan `--preview` untuk hanya melihatnya di `build/preview/`).
+- **Kamar 3D yang lama** (Blender) masih ada di git dengan tag `kamar-3d`.
 - **Maestro dan Maestra**: pose di `pet/poses.js`, bulu di `pet/cat.js` (`COATS`), lalu `node scripts/render-assets.mjs` (menulis `guardia-app/Resources/pet` dan `.../maestra`).
 
 ## Ikon app
@@ -150,25 +140,20 @@ open -g guardia://weather/rain    # coba cuaca di jendela (clear, partly, cloudy
   - *"Guardia ingin mengontrol Ghostty"*: saat pertama kali membuka Claude Code.
   - *"Guardia ingin mengontrol Google Chrome"*: saat pertama kali mode fokus melihat tab Chrome. Chrome hanya dibaca selama mode fokus dan saat Chrome ada di depan.
 - Untuk pencarian, macOS bertanya sekali untuk folder **Desktop**, **Documents**, dan **Downloads**. Pilih **Izinkan** supaya isinya ikut dicari. Kalau ditolak, sisanya tetap bisa dicari.
-- Untuk widget kamar, macOS bertanya sekali:
-  - *"Guardia ingin menggunakan lokasi Anda"*: untuk cuaca dan posisi matahari. Kalau ditolak, dipakai Jakarta.
-  - *"Guardia ingin menggunakan Bluetooth"*: untuk baterai AirPods dan aksesori.
 
 ## Membatalkan semuanya
 
 ```sh
 ./uninstall.sh
 ```
-Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpaper lama, setelan VS Code, dan Spotify asli, mematikan border, serta menghapus app Guardia. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew tetap ada; hapus dengan `brew bundle cleanup --file=Brewfile --force` kalau mau.
+Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpaper lama, setelan VS Code, dan Spotify asli, mematikan border, serta menghapus app Guardia. Catatanmu dipindah ke folder `Catatan Guardia` di folder rumah, tidak ikut dihapus. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew tetap ada; hapus dengan `brew bundle cleanup --file=Brewfile --force` kalau mau.
 
 ## Catatan teknis
 
 - **⌘Space** ditukar oleh `scripts/spotlight-key.sh swap` (`restore` untuk mengembalikan, `show` untuk melihat). Kalau Spotlight masih memegang ⌘Space, Guardia memakai ⌃Space dan memberi tahu sekali.
-- Tes bagian yang tidak butuh layar (pencarian, tombol): `./guardia-app/test.sh`. Gambar setiap keadaan island: `GUARDIA_SNAPSHOT_ISLAND=1 build/app/Guardia.app/Contents/MacOS/Guardia --snapshot <folder>`.
+- Tes bagian yang tidak butuh layar (pencarian, tombol, catatan, tata letak papan, warna cetak): `./guardia-app/test.sh`. Gambar setiap keadaan island: `GUARDIA_SNAPSHOT=island build/app/Guardia.app/Contents/MacOS/Guardia --snapshot <folder>` (`room` untuk kamar dan papannya; tanpa itu, semuanya).
 - Command Line Tools di Mac ini menyimpan `usr/include/swift/module.modulemap` lama yang membuat `swiftc` gagal. `guardia-app/build.sh` menyembunyikannya lewat VFS overlay, jadi tidak perlu sudo. Perbaikan permanennya adalah memasang ulang Command Line Tools.
 - Setelah Spotify update, jalankan `spicetify backup apply` sekali lagi.
 - Kalau menu bar macOS masih terlihat: System Settings → Control Center → *Automatically hide and show the menu bar* → **Always**.
-- Wallpaper digambar ulang sekali semenit, dan saat sebuah widget berubah. Gambar tiap widget disimpan, jadi yang tidak berubah tidak digambar lagi. Debu di sinar matahari hanya beranimasi saat sore; hujan di jendela adalah kanvas kecil yang hanya bergerak saat hujan (diam saat Mac pakai baterai, dan berhenti sendiri saat desktop tertutup jendela).
-- Garis-garis halus yang dulu kadang muncul di wallpaper (ronde 6) ternyata dari butiran film: rumus acaknya kehabisan presisi setelah wallpaper menyala beberapa menit. Rumusnya sudah diganti.
-- Saat *Wallpaper hidup* dimatikan, ruangan beku menjadi gambar diam, termasuk widget-widgetnya. Nyalakan lagi supaya catatan, baterai, dan lainnya ikut berubah.
+- Kamar adalah gambar diam; app hanya mencetak ulang bagian yang berubah (jarum, ping, sticky) dengan rumus warna yang sama di `Room/Grade.swift` dan `wallpaper/src/grade.js`. Tidak ada halaman web yang berjalan.
 - Sesi Claude (untuk reaksi Maestro saat Claude selesai bekerja) dibaca dari `~/.claude/sessions/`, catatan internal Claude Code, bukan format yang dijanjikan. Kalau versi Claude Code berikutnya mengubahnya, reaksi itu berhenti.

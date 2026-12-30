@@ -178,3 +178,24 @@ final class FolderIcons: NSObject {
         web = nil; host = nil
     }
 }
+
+// Serves the bundled icon page at guardia://app/… so ES modules load with proper types.
+final class ResourceScheme: NSObject, WKURLSchemeHandler {
+    let root = Bundle.main.resourceURL!
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        let file = root.appendingPathComponent(url.path)
+        guard file.path.hasPrefix(root.path), let data = try? Data(contentsOf: file) else {
+            task.didFailWithError(NSError(domain: "guardia", code: 404))
+            return
+        }
+        let types = ["html": "text/html", "js": "text/javascript", "json": "application/json", "woff2": "font/woff2", "png": "image/png", "css": "text/css", "webp": "image/webp"]
+        let mime = types[file.pathExtension] ?? "application/octet-stream"
+        task.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: mime.hasPrefix("text") ? "utf-8" : nil))
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}

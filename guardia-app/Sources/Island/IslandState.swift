@@ -62,13 +62,18 @@ import SwiftUI
     var keys: [Key] = []
     var notice = ""
     var noteTags: Set<String> = []
-    var noteEmpty = true
+    struct Note: Equatable, Identifiable { var id: String, name: String, colour: String }
+    var noteList: [Note] = []
+    var noteOpen: String?
+    var notePaper = ""
+    /// One was just thrown away and can still be put back.
+    var noteGone = false
 
     // ------------------------------------------------------------------ sizes
     static let width: CGFloat = 640, header: CGFloat = 60, row: CGFloat = 50, footer: CGFloat = 42, visible = 7
     static let tile: CGFloat = 78, card: CGFloat = 58, label: CGFloat = 26
     static let folded: CGFloat = 28
-    static let noteText = CGRect(x: 22, y: 100, width: 640 - 44, height: 268)
+    static let noteText = CGRect(x: NotesPage.side + 18, y: NotesPage.top + NotesPage.tools + 4, width: width - NotesPage.side - 30, height: 420 - footer - NotesPage.top - NotesPage.tools - 8)
 
     var cards: Int { (song == nil ? 0 : 1) + (countdown == nil && !focusOn ? 0 : 1) }
     func size(of page: Page, hover: Bool) -> CGSize {

@@ -122,7 +122,7 @@ launchctl bootout gui/$UID/id.guardia.app 2>/dev/null || true
 launchctl bootstrap gui/$UID $plist
 
 # the same room as the system picture (lock screen, Mission Control)
-$HOME/Applications/Guardia.app/Contents/MacOS/Guardia --set-wallpaper $ROOT/dotfiles/wallpaper/kamar-sore.jpg || true
+$HOME/Applications/Guardia.app/Contents/MacOS/Guardia --set-wallpaper $ROOT/dotfiles/wallpaper/kamar-2d.jpg || true
 
 # ------------------------------------------------------------------ 7. VS Code
 CODE="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"

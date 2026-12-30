@@ -4,7 +4,7 @@ import Foundation
 // it for every key and passes on to the text field what comes back as nil.
 enum IslandKeys {
     enum Action: Equatable {
-        case back, run, openWith, copyPath, toShelf, reveal, quickNote
+        case back, run, openWith, copyPath, toShelf, reveal, newNote
         case move(Int)                    // rows: ±1; tiles: ±1 sideways, ±columns up and down
         case edit(Edit)                   // no main menu, so ⌘A ⌘C ⌘V ⌘X ⌘Z are passed on by hand
     }
@@ -35,13 +35,13 @@ enum IslandKeys {
             default: break
             }
         }
-        if c.notes { return nil }
+        if c.notes { return command && chars.lowercased() == "n" ? .newNote : nil }
         if key == `return` || key == enter { return command && (c.file || c.alt) ? .openWith : .run }
         if command {
             switch chars.lowercased() {
             case "l": return c.file ? .toShelf : nil
             case "r": return c.file ? .reveal : nil
-            case "n": return c.typed ? .quickNote : nil
+            case "n": return c.typed ? .newNote : nil
             default: return nil
             }
         }

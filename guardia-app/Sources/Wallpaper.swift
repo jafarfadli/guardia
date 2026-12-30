@@ -1,253 +1,174 @@
 import AppKit
-import WebKit
 
-// The room, full-screen at desktop level on every display and every Space (below Finder's
-// icons). Live, a web page draws it and follows the sun; switched off, it freezes into a still
-// taken from that page at that moment, and the page (and its memory) goes away.
-// macOS may kill a live page's process while the desktop is covered (memory pressure); the page
-// is then reloaded, and a check every minute reloads any page that stopped answering.
-// A page says "ready" once its script runs (navigation's didFinish can come first, when nothing
-// on the page can listen yet); it then gets the song, the battery state, the widgets and the
-// location. In a storm it says "thunder" with every flash of lightning (the cats jump).
-final class WallpaperController: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-    private var windows: [CGDirectDisplayID: NSWindow] = [:]
-    private var views: [WKWebView] = []
-    private let scheme = ResourceScheme()
+// The room, on every display and every Space, under Finder's icons: one picture per time of day
+// (Resources/room, drawn by scripts/render-room.mjs) and on it what changes, printed the same way.
+// The light changes slowly at five, ten, three and six o'clock. Nothing is measured or drawn while
+// windows cover it.
+final class WallpaperController: NSObject {
+    let room: Room
+    private(set) var mood: Room.Mood
+    /// The light of the room now, for the stickies and the cats.
+    private(set) var grade: Grade
+    var onMood: ((Room.Mood) -> Void)?
+    /// Whether any of it can be seen.
+    var onVisible: ((Bool) -> Void)?
+    private(set) var visible = false
+    /// A time of day to look at, whatever the clock says (guardia://kamar/malam).
+    var pinned: String? { didSet { look() } }
+
+    private var windows: [CGDirectDisplayID: RoomWindow] = [:]
+    private var timer: Timer?
     private(set) var running = false
-    private(set) var live = true
-    private var observing = false
-    private var check: Timer?
-    private var lastAnswer: [String: Any] = [:]
-    var lowPower = false { didSet { broadcast("window.guardia && window.guardia.setLowPower(\(lowPower))") } }
-    var nowPlayingJS = "window.guardia && window.guardia.setNowPlaying(null)"
-    private var widgets: [String: Any] = [:]
-    private var location: (Double, Double)?
-    var onThunder: (() -> Void)?
-    private var lastThunder = Date.distantPast
+    private var github: RoomPicture.GitHub?, load = RoomPicture.Load(), ping = RoomPicture.Ping()
 
-    func start(live: Bool) {
+    static var resources: URL { Bundle.main.resourceURL!.appendingPathComponent("room") }
+
+    override init() {
+        guard let r = Room.load(WallpaperController.resources.appendingPathComponent("room.json")) else { fatalError("room.json is not in the app") }
+        room = r
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        mood = r.mood(hour: c.hour ?? 12, minute: c.minute ?? 0)
+        grade = Grade(r, mood: mood)
+        super.init()
+    }
+
+    func start() {
         guard !running else { return }
         running = true
-        self.live = live
-        if !observing {
-            observing = true
-            NotificationCenter.default.addObserver(self, selector: #selector(rebuild), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-            let ws = NSWorkspace.shared.notificationCenter
-            ws.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
-            ws.addObserver(self, selector: #selector(wake), name: NSWorkspace.screensDidWakeNotification, object: nil)
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(rebuild), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(seen), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(self, selector: #selector(look), name: NSWorkspace.didWakeNotification, object: nil)
+        ws.addObserver(self, selector: #selector(look), name: NSWorkspace.screensDidWakeNotification, object: nil)
         rebuild()
-        check = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.verify() }
-        check?.tolerance = 10
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.look() }
+        timer?.tolerance = 15
     }
 
-    /// Live on: a fresh page in every window. Live off: each page becomes a still of itself.
-    func setLive(_ on: Bool) {
-        guard running, on != live else { live = on; return }
-        live = on
-        for (id, w) in windows {
-            if on { w.contentView = makeWeb(w.frame.size) } else { freeze(w, display: id) }
-        }
-        views = windows.values.compactMap { $0.contentView as? WKWebView }
-    }
-
-    private func freeze(_ w: NSWindow, display id: CGDirectDisplayID) {
-        guard let web = w.contentView as? WKWebView else { return }
-        let cfg = WKSnapshotConfiguration()
-        cfg.afterScreenUpdates = false
-        web.takeSnapshot(with: cfg) { [weak self, weak w] img, _ in
-            guard let self, let w, !self.live else { return }
-            var still = img
-            if let img, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-               let png = rep.representation(using: .png, properties: [:]) {
-                try? FileManager.default.createDirectory(at: WallpaperController.dir, withIntermediateDirectories: true)
-                try? png.write(to: WallpaperController.still(id))
-                self.useAsDesktopPicture(png)
-            } else {
-                still = WallpaperController.savedStill(id)
-            }
-            web.stopLoading()
-            w.contentView = WallpaperController.stillView(still, size: w.frame.size)
-            self.views = self.windows.values.compactMap { $0.contentView as? WKWebView }
-        }
-    }
-
-    // the still also becomes the system picture (lock screen, Mission Control); a new file name
-    // each time, because macOS caches desktop pictures by path
-    private func useAsDesktopPicture(_ png: Data) {
-        let fm = FileManager.default
-        for old in (try? fm.contentsOfDirectory(at: WallpaperController.dir, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent.hasPrefix("desktop-") {
-            try? fm.removeItem(at: old)
-        }
-        let url = WallpaperController.dir.appendingPathComponent("desktop-\(Int(Date().timeIntervalSince1970)).png")
-        if (try? png.write(to: url)) != nil { DesktopPicture.set(url) }
-    }
-
-    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".guardia")
-    static func still(_ id: CGDirectDisplayID) -> URL { dir.appendingPathComponent("still-\(id).png") }
-    static func savedStill(_ id: CGDirectDisplayID) -> NSImage? {
-        NSImage(contentsOf: still(id))
-            ?? Bundle.main.resourceURL.flatMap { NSImage(contentsOf: $0.appendingPathComponent("wallpaper/frames/f1530.webp")) }
-    }
-
-    static func stillView(_ img: NSImage?, size: CGSize) -> NSView {
-        let iv = NSImageView(frame: CGRect(origin: .zero, size: size))
-        iv.image = img
-        iv.imageScaling = .scaleAxesIndependently
-        iv.autoresizingMask = [.width, .height]
-        return iv
-    }
-
-    @objc private func wake() {
-        guard running, live else { return }
-        broadcast("window.guardia && window.guardia.rerender()")
-        verify()
-    }
-
-    @objc func rebuild() {
+    @objc private func rebuild() {
         guard running else { return }
-        var seen = Set<CGDirectDisplayID>()
+        var here = Set<CGDirectDisplayID>()
         for screen in NSScreen.screens {
             guard let id = screen.displayID else { continue }
-            seen.insert(id)
-            if let w = windows[id] { w.setFrame(screen.frame, display: true); continue }
-            let w = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
-            w.isReleasedWhenClosed = false
-            w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
-            w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-            w.ignoresMouseEvents = true
-            w.isOpaque = true
-            w.backgroundColor = NSColor(srgbRed: 0.23, green: 0.17, blue: 0.13, alpha: 1)
-            w.hasShadow = false
-            w.contentView = live ? makeWeb(screen.frame.size) : WallpaperController.stillView(WallpaperController.savedStill(id), size: screen.frame.size)
-            w.orderFront(nil)
+            here.insert(id)
+            let w = windows[id] ?? RoomWindow(screen: screen)
             windows[id] = w
+            w.fit(screen, room)
+            w.show(room, mood, fade: false)
+            w.update(room, grade, github: github, load: load, ping: ping, fade: false)
+            w.orderFront(nil)
         }
-        for (id, w) in windows where !seen.contains(id) { w.contentView = nil; w.orderOut(nil); w.close(); windows[id] = nil }
-        views = windows.values.compactMap { $0.contentView as? WKWebView }
+        for (id, w) in windows where !here.contains(id) { w.orderOut(nil); w.close(); windows[id] = nil }
+        seen()
     }
 
-    private func makeWeb(_ size: CGSize) -> WKWebView {
-        let cfg = WKWebViewConfiguration()
-        cfg.setURLSchemeHandler(scheme, forURLScheme: "guardia")
-        cfg.suppressesIncrementalRendering = true
-        cfg.userContentController.add(WeakMessages(self), name: "guardia")
-        let web = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: cfg)
-        web.setValue(false, forKey: "drawsBackground")
-        web.autoresizingMask = [.width, .height]
-        web.navigationDelegate = self
-        load(web)
-        return web
+    @objc private func seen() {
+        let v = windows.values.contains { $0.occlusionState.contains(.visible) }
+        guard v != visible else { return }
+        visible = v
+        if v { look() }
+        onVisible?(v)
     }
 
-    private func load(_ web: WKWebView) {
-        web.load(URLRequest(url: URL(string: "guardia://app/wallpaper/index.html\(lowPower ? "?lowpower=1" : "")")!))
+    /// Which time of day it is now.
+    @objc private func look() {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let next = room.moods.first { $0.name == pinned } ?? room.mood(hour: c.hour ?? 12, minute: c.minute ?? 0)
+        guard next.name != mood.name else { return }
+        mood = next
+        grade = Grade(room, mood: next)
+        for w in windows.values { w.show(room, mood, fade: true); w.update(room, grade, github: github, load: load, ping: ping, fade: true) }
+        onMood?(next)
     }
 
-    // ------------------------------------------------------------------ staying alive
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NSLog("[guardia] wallpaper page process ended; reloading")
-        load(webView)
+    func set(github d: RoomPicture.GitHub?) { guard d != github else { return }; github = d; windows.values.forEach { $0.update(room, grade, github: d, load: load, ping: ping, only: [.github]) } }
+    func set(ping d: RoomPicture.Ping) { guard d != ping else { return }; ping = d; windows.values.forEach { $0.update(room, grade, github: github, load: load, ping: d, only: [.ping]) } }
+    func set(load d: RoomPicture.Load) { guard d != load else { return }; load = d; windows.values.forEach { $0.update(room, grade, github: github, load: d, ping: ping, only: [.cpu, .ram]) } }
+
+    /// For `guardia://status`.
+    var debugState: [String: Any] {
+        ["running": running, "mood": mood.name, "visible": visible, "windows": windows.count, "github": github.map { "\($0.streak) hari" } ?? "none",
+         "ping": ping.line.rawValue, "cpu": Int((load.cpu * 100).rounded()), "ram": (load.ram * 10).rounded() / 10, "pressure": (load.pressure * 100).rounded() / 100]
+    }
+}
+
+/// One display's room.
+final class RoomWindow: NSWindow {
+    // y goes down, as in room.json. AppKit sets the layer's own geometryFlipped from this and
+    // undoes one set by hand.
+    private final class Wall: NSView { override var isFlipped: Bool { true } }
+    private let picture = CALayer()
+    private var parts: [RoomPicture.Part: CALayer] = [:]
+    private var fit: RoomFit?
+    private var shown = "", shownLoad: [RoomPicture.Part: String] = [:]
+
+    init(screen: NSScreen) {
+        super.init(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        ignoresMouseEvents = true
+        isOpaque = true
+        hasShadow = false
+        backgroundColor = NSColor(hex: "#93A9BF")
+        let v = Wall(frame: CGRect(origin: .zero, size: screen.frame.size))
+        v.wantsLayer = true
+        v.layer?.masksToBounds = true
+        contentView = v
+        v.layer?.addSublayer(picture)
+        for p in RoomPicture.Part.allCases { let l = CALayer(); parts[p] = l; v.layer?.addSublayer(l) }
+        setAccessibilityElement(false)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { sendState(to: webView) }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "guardia", let body = message.body as? String else { return }
-        if body == "ready", let web = message.webView { sendState(to: web) }
-        // one page per display flashes on its own: one jump per storm flash is enough
-        if body == "thunder", Date().timeIntervalSince(lastThunder) > 3 { lastThunder = Date(); onThunder?() }
+    func fit(_ screen: NSScreen, _ room: Room) {
+        if frame != screen.frame { setFrame(screen.frame, display: true) }
+        let f = RoomFit(screen.frame.size, room.geometry)
+        guard f != fit else { return }
+        fit = f; shown = ""; shownLoad = [:]
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        picture.frame = f.onScreen(CGRect(x: 0, y: 0, width: room.geometry.width, height: room.geometry.height))
+        CATransaction.commit()
     }
 
-    /// A fresh page needs everything again: the battery state, the song, the widgets, the place.
-    private func sendState(to webView: WKWebView) {
-        webView.evaluateJavaScript("window.guardia && window.guardia.setLowPower(\(lowPower))", completionHandler: nil)
-        webView.evaluateJavaScript(nowPlayingJS, completionHandler: nil)
-        if let js = WallpaperController.widgetsJS(widgets) { webView.evaluateJavaScript(js, completionHandler: nil) }
-        if let (lat, lon) = location { webView.evaluateJavaScript("window.guardia && window.guardia.setLocation(\(lat), \(lon))", completionHandler: nil) }
+    private var scale: CGFloat { (fit?.k ?? 1) * backingScaleFactor }
+
+    private func set(_ l: CALayer, _ img: CGImage?, fade: Bool) {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        l.contents = img
+        if fade { let t = CATransition(); t.type = .fade; t.duration = 5; l.add(t, forKey: "light") }
+        CATransaction.commit()
     }
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { retry(webView) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { retry(webView) }
-
-    private func retry(_ web: WKWebView) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak web] in
-            guard let self, self.running, let web, self.views.contains(web) else { return }
-            self.load(web)
-        }
+    func show(_ room: Room, _ mood: Room.Mood, fade: Bool) {
+        guard shown != mood.name else { return }
+        shown = mood.name
+        let url = WallpaperController.resources.appendingPathComponent(mood.name + ".jpg")
+        // decoded once at the size it is needed; the drawing is exactly this Mac's 2880 × 1800
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return }
+        set(picture, img, fade: fade)
     }
 
-    /// Ask each page whether it is alive and drawing; reload the ones that don't answer.
-    func verify() {
-        for web in views {
-            web.evaluateJavaScript("JSON.stringify(window.__guardia || null)") { [weak self, weak web] result, error in
-                guard let self, let web else { return }
-                let text = result as? String ?? "null"
-                if let d = text.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { self.lastAnswer = j }
-                if error != nil || text == "null" || !text.contains("\"ready\":true") {
-                    NSLog("[guardia] wallpaper page did not answer; reloading")
-                    self.load(web)
-                }
+    func update(_ room: Room, _ grade: Grade, github: RoomPicture.GitHub?, load: RoomPicture.Load, ping: RoomPicture.Ping, only: Set<RoomPicture.Part> = Set(RoomPicture.Part.allCases), fade: Bool = false) {
+        guard let fit else { return }
+        let p = RoomPicture(room: room, grade: grade)
+        for part in only {
+            guard let l = parts[part] else { continue }
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            l.frame = fit.onScreen(p.frame(part))
+            CATransaction.commit()
+            let cpu = "\(Int((load.cpu * 100).rounded()))%", ram = String(format: "%.1f GB", load.ram).replacingOccurrences(of: ".", with: ",")
+            switch part {
+            case .github: set(l, p.github(github, scale: scale), fade: fade)
+            case .ping: set(l, p.ping(ping, scale: scale), fade: fade)
+            case .cpu, .ram:
+                // drawn again only when the needle or the number really moved
+                let v = part == .cpu ? load.cpu : load.pressure, text = part == .cpu ? cpu : ram, key = "\(grade.mood.name) \(text) \(Int(v * 100))"
+                guard shownLoad[part] != key else { continue }
+                shownLoad[part] = key
+                set(l, p.dial(part, v, text, scale: scale), fade: fade)
             }
         }
     }
-
-    /// For `guardia://status`.
-    var debugState: [String: Any] { ["running": running, "live": live, "windows": windows.count, "pages": views.count, "page": lastAnswer] }
-
-    func broadcast(_ js: String) { for v in views { v.evaluateJavaScript(js, completionHandler: nil) } }
-
-    func setNowPlaying(_ np: NowPlaying.Track?) {
-        guard let np else { nowPlayingJS = "window.guardia && window.guardia.setNowPlaying(null)"; broadcast(nowPlayingJS); return }
-        let payload: [String: Any] = ["title": np.title, "artist": np.artist, "art": np.artHex]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data: data, encoding: .utf8) else { return }
-        nowPlayingJS = "window.guardia && window.guardia.setNowPlaying(\(json))"
-        broadcast(nowPlayingJS)
-    }
-
-    /// The widgets that changed (see Widgets); a fresh page gets all of them.
-    func setWidgets(_ part: [String: Any]) {
-        widgets.merge(part) { _, new in new }
-        if let js = WallpaperController.widgetsJS(part) { broadcast(js) }
-    }
-
-    func setLocation(_ lat: Double, _ lon: Double) {
-        location = (lat, lon)
-        broadcast("window.guardia && window.guardia.setLocation(\(lat), \(lon))")
-    }
-
-    private static func widgetsJS(_ part: [String: Any]) -> String? {
-        guard !part.isEmpty, let data = try? JSONSerialization.data(withJSONObject: part), let json = String(data: data, encoding: .utf8) else { return nil }
-        return "window.guardia && window.guardia.setWidgets && window.guardia.setWidgets(\(json))"
-    }
-}
-
-// The page's messages without the content controller keeping the wallpaper alive.
-final class WeakMessages: NSObject, WKScriptMessageHandler {
-    weak var target: WKScriptMessageHandler?
-    init(_ t: WKScriptMessageHandler) { target = t }
-    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.userContentController(c, didReceive: m) }
-}
-
-// Serves the bundled web files at guardia://app/… so ES modules load with proper types.
-final class ResourceScheme: NSObject, WKURLSchemeHandler {
-    let root = Bundle.main.resourceURL!
-
-    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard let url = task.request.url else { return }
-        let file = root.appendingPathComponent(url.path)
-        guard file.path.hasPrefix(root.path), let data = try? Data(contentsOf: file) else {
-            task.didFailWithError(NSError(domain: "guardia", code: 404))
-            return
-        }
-        let types = ["html": "text/html", "js": "text/javascript", "json": "application/json", "woff2": "font/woff2", "png": "image/png", "css": "text/css", "webp": "image/webp"]
-        let mime = types[file.pathExtension] ?? "application/octet-stream"
-        task.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: mime.hasPrefix("text") ? "utf-8" : nil))
-        task.didReceive(data)
-        task.didFinish()
-    }
-
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
 extension NSScreen {

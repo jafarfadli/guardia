@@ -2,5 +2,4 @@ build/
 node_modules/
 .DS_Store
 *.log
-blender/*.blend1
 __pycache__/
