@@ -12,7 +12,7 @@ final class IslandPanel: NSPanel {
 // note); the battery only when it runs low (the dials in the room show it otherwise). Click it
 // to search; it also rings alarms, and opens a page for the notes chalked on the board.
 final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewDelegate {
-    enum Content: Equatable { case status, music, timer, toast, search, ring, notes }
+    enum Content: Equatable { case status, music, timer, toast, search, ring, notes, drop }
 
     let panel: IslandPanel
     let view: IslandView
@@ -20,6 +20,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     let noteScroll = NSScrollView()
     let noteView = NSTextView()
     var notes: Notes?
+    var shelf: Shelf?
     private(set) var editingNotes = false
     private var hover = false
     private var toastUntil: Date?
@@ -175,6 +176,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     }
 
     var content: Content {
+        if view.dropping > 0 { return .drop }
         if editingNotes { return .notes }
         if searching { return .search }
         if ringing != nil { return .ring }
@@ -426,6 +428,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
         case .timer: return CGSize(width: 300, height: 92)
         case .status: return CGSize(width: view.statusWidth(), height: 30)
         case .notes: return CGSize(width: 560, height: 372)
+        case .drop: return CGSize(width: 340, height: 96)
         }
     }
 
@@ -448,7 +451,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate, N
     }
 }
 
-final class IslandView: NSView {
+final class IslandView: NSView, NSDraggingSource {
     weak var controller: IslandController?
 
     override init(frame: NSRect) {
@@ -457,24 +460,67 @@ final class IslandView: NSView {
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
-    // ------------------------------------------------------------------ a photo dropped on the island
-    private func droppedImage(_ info: NSDraggingInfo) -> URL? {
-        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
-        return urls?.first { (try? $0.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.conforms(to: .image) == true }
+    // ------------------------------------------------------------------ files dropped in Laci
+    // A drag that reaches the island opens it into a drop box; let go and the files are in Laci.
+    private func droppedFiles(_ info: NSDraggingInfo) -> [URL] {
+        // the island's own rows going out don't come back in
+        guard info.draggingSource as? IslandView !== self else { return [] }
+        return info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
-    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { droppedImage(info) == nil ? [] : .copy }
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+        let n = droppedFiles(info).count
+        guard n > 0, controller?.shelf != nil else { return [] }
+        dropping = n
+        controller?.refresh()
+        return .copy
+    }
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation { dropping > 0 ? .copy : [] }
+    override func draggingExited(_ info: NSDraggingInfo?) { dropping = 0; controller?.refresh() }
+    override func draggingEnded(_ info: NSDraggingInfo) { if dropping > 0 { dropping = 0; controller?.refresh() } }
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
-        guard let c = controller, let photos = c.launcher?.photos, let url = droppedImage(info) else { return false }
-        var slot = photos.slots.firstIndex { $0 == nil } ?? 0
-        if c.searching, c.launcher?.list == .photos {
-            let p = convert(info.draggingLocation, from: nil)
-            if let i = rows.firstIndex(where: { $0.contains(p) }) { slot = i + c.scroll }
-        }
-        guard photos.set(slot, from: url) else { return false }
-        c.updateResults()
-        c.showToast(icon: "cat", text: "Foto dipasang di bingkai \(slot + 1)", seconds: 3)
+        let urls = droppedFiles(info)
+        dropping = 0
+        guard let c = controller, let shelf = c.shelf, !urls.isEmpty else { controller?.refresh(); return false }
+        let added = shelf.add(urls)
+        c.showToast(icon: "tray", text: added == 0 ? "Sudah ada di laci" : "\(added) file masuk laci", seconds: 2.5)
         return true
     }
+    /// Files being dragged over the island (0: none).
+    var dropping = 0
+
+    // ------------------------------------------------------------------ files dragged out of Laci
+    private var press: (row: Int, at: CGPoint)?
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? .copy : []
+    }
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        // taken somewhere: out of the drawer
+        guard operation != [], let c = controller, let files = session.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] else { return }
+        c.shelf?.remove(files)
+        c.updateResults()
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard let c = controller, let (row, start) = press, row < c.results.count else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        guard hypot(p.x - start.x, p.y - start.y) > 4 else { return }
+        press = nil
+        let files = c.results[row].files
+        let items = files.enumerated().map { k, url -> NSDraggingItem in
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let img = NSWorkspace.shared.icon(forFile: url.path)
+            item.setDraggingFrame(CGRect(x: p.x - 24 + CGFloat(min(k, 4)) * 6, y: p.y - 24 + CGFloat(min(k, 4)) * 6, width: 48, height: 48), contents: img)
+            return item
+        }
+        beginDraggingSession(with: items, event: event, source: self)
+    }
+    override func mouseUp(with event: NSEvent) {
+        // a file row that was clicked, not dragged: open it
+        guard let c = controller, let (row, _) = press else { return }
+        press = nil
+        c.selected = row
+        c.runSelected(alt: event.modifierFlags.contains(.command))
+    }
+
     var toast: (String, String)?
     var autoExpand = false
     var peek = false
@@ -504,7 +550,11 @@ final class IslandView: NSView {
         let p = convert(event.locationInWindow, from: nil)
         for (r, act) in buttons where r.insetBy(dx: -4, dy: -4).contains(p) { act(); needsDisplay = true; return }
         if c.searching {
-            if let i = rows.firstIndex(where: { $0.contains(p) }) { c.selected = i + c.scroll; c.runSelected(alt: event.modifierFlags.contains(.command)) }
+            guard let i = rows.firstIndex(where: { $0.contains(p) }) else { return }
+            c.selected = i + c.scroll
+            // a file row waits: dragged it goes out, clicked it opens
+            if !c.results[i + c.scroll].files.isEmpty { press = (i + c.scroll, p); needsDisplay = true; return }
+            c.runSelected(alt: event.modifierFlags.contains(.command))
             return
         }
         if c.ringing != nil { return }
@@ -542,13 +592,18 @@ final class IslandView: NSView {
         }
     }
 
+    private var shelfWidth: CGFloat {
+        guard let n = controller?.shelf?.count, n > 0 else { return 0 }
+        return 30 + width("\(n)", smallFont)
+    }
+
     // the battery joins the time only when it runs low; the dials in the room show it otherwise
     private var lowBattery: Bool { controller.map { $0.power.percent <= 20 && !$0.power.onAC } ?? false }
 
     func statusWidth() -> CGFloat {
         let time = width("00.00", timeFont)
         let battery = lowBattery ? 14 + 22 + width("100%", smallFont) : 0
-        return pad * 2 + 16 + time + 14 + middleWidth() + battery + 16
+        return pad * 2 + 16 + time + 14 + middleWidth() + shelfWidth + battery + 16
     }
 
     private func drawStatus(_ ctx: CGContext, _ sc: Scheme) {
@@ -558,9 +613,15 @@ final class IslandView: NSView {
         let pw = width(pct, smallFont)
         let bx = lowBattery ? bounds.width - pad - 16 - pw - 22 : bounds.width - pad - 16
         text(IslandView.hhmm.string(from: Date()), timeFont, sc.ink, at: CGPoint(x: pad + 16, y: y - 0.5))
-        // whatever is going on sits centred between the time and the end (or a low battery)
+        // files waiting in Laci: the drawer and how many, before the end
+        let sx = bx - shelfWidth
+        if let n = c.shelf?.count, n > 0 {
+            trayIcon(ctx, CGPoint(x: sx + 16, y: 15), sc)
+            text("\(n)", smallFont, sc.ink, at: CGPoint(x: sx + 28, y: y))
+        }
+        // whatever is going on sits centred between the time and the end (or the drawer, or a low battery)
         let left = pad + 16 + width("00.00", timeFont)
-        let x = left + (bx - left - middleWidth()) / 2
+        let x = left + (sx - left - middleWidth()) / 2
         switch middle {
         case .toast(let icon, let s):
             toastIcon(ctx, icon, CGPoint(x: x + 8, y: 15), sc, small: true)
@@ -655,7 +716,38 @@ final class IslandView: NSView {
         case .search: drawSearch(ctx, inner, sc)
         case .ring: drawRing(ctx, inner, sc)
         case .notes: drawNotes(ctx, inner, sc)
+        case .drop: drawDrop(ctx, inner, sc)
         }
+    }
+
+    // ------------------------------------------------------------------ the drop box
+    private func drawDrop(_ ctx: CGContext, _ r: CGRect, _ sc: Scheme) {
+        // a dashed inked box to aim for, the drawer in it
+        let box = CGRect(x: r.minX, y: 12, width: r.width, height: bounds.height - pad - 24)
+        let pts = Ink.paperShape(box, radius: 12, seed: 61, jitter: 0.4)
+        Ink.fill(pts, Theme.mustard.withAlphaComponent(0.14), in: ctx)
+        ctx.saveGState(); ctx.setLineDash(phase: 0, lengths: [7, 5])
+        ctx.setStrokeColor(sc.inkSoft.cgColor); ctx.setLineWidth(1.4)
+        ctx.beginPath(); ctx.move(to: pts[0]); for q in pts.dropFirst() { ctx.addLine(to: q) }; ctx.closePath(); ctx.strokePath()
+        ctx.restoreGState()
+        trayIcon(ctx, CGPoint(x: box.minX + 34, y: box.midY), sc, big: true)
+        text("Lepaskan di sini", Ink.font(15, weight: .bold), sc.ink, at: CGPoint(x: box.minX + 64, y: box.midY - 20))
+        let n = dropping, inside = controller?.shelf?.count ?? 0
+        text("\(n) file masuk laci" + (inside > 0 ? " · sudah ada \(inside)" : ""), Ink.font(12, weight: .medium), sc.inkSoft, at: CGPoint(x: box.minX + 64, y: box.midY + 1))
+    }
+
+    private func trayIcon(_ ctx: CGContext, _ c: CGPoint, _ sc: Scheme, big: Bool = false) {
+        // a drawer pulled out a little: its front, the inside above it, a handle
+        let k: CGFloat = big ? 1.6 : 1
+        let front = CGRect(x: c.x - 9 * k, y: c.y - 1 * k, width: 18 * k, height: 8 * k)
+        let back = [CGPoint(x: front.minX + 2 * k, y: front.minY), CGPoint(x: front.minX + 4 * k, y: front.minY - 6 * k),
+                    CGPoint(x: front.maxX - 4 * k, y: front.minY - 6 * k), CGPoint(x: front.maxX - 2 * k, y: front.minY)]
+        Ink.fill(back, Theme.cream.blended(withFraction: 0.25, of: sc.inkSoft) ?? Theme.cream, in: ctx)
+        Ink.stroke(back, width: 1.2 * k, color: sc.ink, seed: 141, taper: 0, in: ctx)
+        let f = [CGPoint(x: front.minX, y: front.minY), CGPoint(x: front.maxX, y: front.minY), CGPoint(x: front.maxX, y: front.maxY), CGPoint(x: front.minX, y: front.maxY)]
+        Ink.fill(f, Theme.mustard, in: ctx)
+        Ink.stroke(f + [f[0]], width: 1.4 * k, color: sc.ink, seed: 142, taper: 0, in: ctx)
+        Ink.stroke([CGPoint(x: c.x - 3 * k, y: front.midY), CGPoint(x: c.x + 3 * k, y: front.midY)], width: 1.6 * k, color: sc.ink, seed: 143, taper: 0, in: ctx)
     }
 
     // ------------------------------------------------------------------ notes
@@ -891,6 +983,7 @@ final class IslandView: NSView {
         case "plug": battery(ctx, c, sc, state: Power.State(percent: controller?.power.percent ?? 100, charging: true, onAC: true))
         case "low": battery(ctx, c, sc, state: Power.State(percent: controller?.power.percent ?? 10, charging: false, onAC: false))
         case "bell": bell(ctx, c, small ? 6 : 10, sc)
+        case "tray": trayIcon(ctx, c, sc, big: !small)
         default: catDoodle(ctx, center: CGPoint(x: c.x, y: c.y + 1), size: small ? 6.5 : 8, color: sc.ink, asleep: false)
         }
     }
@@ -918,6 +1011,14 @@ final class IslandView: NSView {
     }
 
     // ------------------------------------------------------------------ search
+    /// A file's own icon in a row; several fan out a little.
+    private func fileIcons(_ files: [URL], at c: CGPoint) {
+        for (k, url) in files.prefix(3).enumerated().reversed() {
+            let d = CGFloat(k) * 3
+            NSWorkspace.shared.icon(forFile: url.path).draw(in: CGRect(x: c.x - 15 + d, y: c.y - 15 - d, width: 30, height: 30), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+    }
+
     private func drawSearch(_ ctx: CGContext, _ r: CGRect, _ sc: Scheme) {
         guard let c = controller, let l = c.launcher else { return }
         // the field sits on an inked rule, after a breadcrumb inside a list
@@ -952,7 +1053,7 @@ final class IslandView: NSView {
                 Ink.fill(band, Theme.mustard.withAlphaComponent(0.26), in: ctx)
                 Ink.stroke([CGPoint(x: row.minX + 2, y: row.minY + 9), CGPoint(x: row.minX + 2, y: row.maxY - 9)], width: 2.4, color: sc.accent, seed: 7, taper: 0.1, in: ctx)
             }
-            icon(ctx, cmd.icon, CGPoint(x: row.minX + 22, y: row.midY), sc)
+            if cmd.files.isEmpty { icon(ctx, cmd.icon, CGPoint(x: row.minX + 22, y: row.midY), sc) } else { fileIcons(cmd.files, at: CGPoint(x: row.minX + 22, y: row.midY)) }
             let tx = row.minX + 42
             let hintW = cmd.hint.isEmpty || i != c.selected ? 0 : width(cmd.hint, Ink.font(11, weight: .semibold)) + 12
             let arrow = cmd.keepOpen ? 18 : 0
@@ -1019,6 +1120,7 @@ final class IslandView: NSView {
         case .star: star(ctx, c, sc)
         case .notes: chalkboardIcon(ctx, c, sc)
         case .photo: photoIcon(ctx, c, sc)
+        case .tray: trayIcon(ctx, c, sc)
         case .stop:
             let b = CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)
             let pts = [CGPoint(x: b.minX, y: b.minY), CGPoint(x: b.maxX, y: b.minY), CGPoint(x: b.maxX, y: b.maxY), CGPoint(x: b.minX, y: b.maxY)]

@@ -1,10 +1,13 @@
 """Render the day: one frame per phase, plus frames.json for the web layer.
 
 usage: blender -b --factory-startup --python blender/render.py -- [--scale 1.0] [--only 1.53,0.0]
-       [--overcast 1.0,1.4 | --overcast all] [--no-overcast]
+       [--overcast 1.0,1.4 | --overcast all] [--no-overcast] [--region x0,y0,x1,y1]
 
 Without --only, every phase is rendered, clear and overcast. With --only, only those clear
 phases (none: no clear ones), plus the overcast ones named by --overcast.
+--region (0..1 of the frame, origin top-left) renders only that part and pastes it into the
+frames already there: for a change to one corner of the room, in a fraction of the time. Its
+edges must lie where nothing changed (compare one full test render against the old frame).
 """
 import json
 import math
@@ -64,12 +67,21 @@ def beam_points(S):
     return pts
 
 
+REGION = [float(v) for v in arg('region').split(',')] if arg('region') else None
+
 def render_frame(ph, weather, name):
     lk = lights.apply(ph, CAL, weather)
     png = os.path.join(OUT, name + '.png')
     bpy.context.scene.render.filepath = png
     bpy.ops.render.render(write_still=True)
     webp = os.path.join(OUT, name + '.webp')
+    if REGION:
+        # the part rendered again, pasted over the frame already there (ImageMagick)
+        r = bpy.context.scene.render
+        W, H = r.resolution_x * r.resolution_percentage // 100, r.resolution_y * r.resolution_percentage // 100
+        x, y = round(REGION[0] * W), round(REGION[1] * H)
+        w, h = round(REGION[2] * W) - x, round(REGION[3] * H) - y
+        subprocess.run(['magick', webp, '(', png, '-crop', f'{w}x{h}+{x}+{y}', '+repage', ')', '-geometry', f'+{x}+{y}', '-composite', png], check=True)
     # sharp_yuv keeps the ink lines crisp where they cross coloured paint
     subprocess.run(['cwebp', '-quiet', '-q', '90', '-m', '6', '-sharp_yuv', png, '-o', webp], check=True)
     os.remove(png)
@@ -89,6 +101,14 @@ def main():
     else:
         cloudy = [float(x) for x in ov.split(',')] if ov else []
     build(scale)
+    if REGION:
+        r = bpy.context.scene.render
+        r.use_border, r.use_crop_to_border = True, False
+        # rendered a little wider than what is pasted: the edge of a border render comes out
+        # slightly different (a seam, ink lines cut short)
+        m = 0.03
+        r.border_min_x, r.border_max_x = max(0, REGION[0] - m), min(1, REGION[2] + m)
+        r.border_min_y, r.border_max_y = max(0, 1 - REGION[3] - m), min(1, 1 - REGION[1] + m)  # Blender counts from the bottom
     os.makedirs(OUT, exist_ok=True)
     meta_path = os.path.join(OUT, 'frames.json')
     keep = os.path.exists(meta_path) and (arg('only') or ov or '--no-overcast' in argv)

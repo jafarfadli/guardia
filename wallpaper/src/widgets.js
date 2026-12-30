@@ -395,31 +395,53 @@ function contributions(g, gh, light) {
   g.textAlign = 'left';
 }
 
-// ------------------------------------------------------------------ the monitor
-// Claude Code sessions with Remote Control, as a terminal: a green dot while one is working,
-// red while it waits (no words: the sticky note on the monitor covers the screen's right edge).
-// Self-lit, so it is laid with source-over. Null: leave the code editor.
-export const sessionsScreen = memo((list) => {
-  if (!list || !list.length) return null;
-  const W = 620, H = 390;
+// ------------------------------------------------------------------ the iMac's screen: the internet
+// Guardia pings 1.1.1.1 every 15 s and sends the last twenty (null: no answer) about once a
+// minute. The screen shows the latest in big figures, the five minutes as bars, and a word.
+// 604 x 338: the screen's own shape (blender props.imac).
+const NET = { good: '#86C26E', slow: '#E3B04B', bad: '#E0604C', dim: '#8293A6', rule: '#3A4A5C', text: '#E8DCC0' };
+const netColour = (ms) => (ms == null ? NET.bad : ms < 80 ? NET.good : ms < 200 ? NET.slow : NET.bad);
+export const netScreen = memo((net) => {
+  if (!net || !net.history) return null;
+  const W = 604, H = 338;
   const [c, g] = flat(W, H);
   g.fillStyle = '#1E2733'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#8293A6'; g.font = `600 28px ${MONO}`;
-  g.fillText('claude · remote control', 30, 50);
-  g.fillStyle = '#3A4A5C'; g.fillRect(30, 68, W - 60, 3);
-  const many = list.length > 4;
-  list.slice(0, many ? 3 : 4).forEach((s, i) => {
-    const y = 148 + i * 74;
-    g.fillStyle = s.running ? '#86C26E' : '#E0604C';
-    g.beginPath(); g.arc(52, y - 17, 18, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#E8DCC0';
-    fitFont(g, s.name, (z) => `700 ${z}px ${MONO}`, 54, W - 120, 24);
-    g.fillText(s.name, 90, y);
-  });
-  if (many) {
-    g.fillStyle = '#8293A6'; g.font = `600 40px ${MONO}`;
-    g.fillText(`+${list.length - 3} lagi`, 90, 148 + 3 * 74);
+  g.fillStyle = NET.dim; g.font = `600 24px ${MONO}`;
+  g.fillText('internet · ping ' + (net.host || '1.1.1.1'), 28, 44);
+  g.fillStyle = NET.rule; g.fillRect(28, 60, W - 56, 3);
+  const hist = net.history, last = hist.length ? hist[hist.length - 1] : null;
+  const lost = hist.filter((v) => v == null).length;
+  // the latest answer, big, in its colour; no answer: "putus"
+  g.fillStyle = netColour(last);
+  if (last == null) {
+    g.font = `700 92px ${MONO}`; g.fillText('putus', 28, 160);
+  } else {
+    const n = last < 10 ? last.toFixed(1) : String(Math.round(last));
+    g.font = `700 104px ${MONO}`; g.fillText(n, 28, 164);
+    const w = g.measureText(n).width;
+    g.font = `600 40px ${MONO}`; g.fillText('ms', 28 + w + 14, 164);
   }
+  // the five minutes as bars, oldest left; a lost one is a red cross on the floor
+  const x0 = 28, x1 = W - 28, base = 284, top = 196, n = 20, step = (x1 - x0) / n;
+  const hgt = (ms) => Math.max(6, (base - top) * Math.sqrt(Math.min(ms, 300) / 300));
+  hist.slice(-n).forEach((ms, i) => {
+    const x = x0 + (n - Math.min(n, hist.length) + i) * step;
+    g.fillStyle = netColour(ms);
+    if (ms == null) {
+      g.strokeStyle = NET.bad; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(x + 6, base - 18); g.lineTo(x + step - 8, base - 2); g.moveTo(x + step - 8, base - 18); g.lineTo(x + 6, base - 2); g.stroke();
+    } else {
+      const h = hgt(ms);
+      g.fillRect(x + 4, base - h, step - 10, h);
+    }
+  });
+  g.fillStyle = NET.rule; g.fillRect(x0, base + 4, x1 - x0, 3);
+  const word = last == null ? 'tidak tersambung' : lost > 0 ? `${Math.round((lost / hist.length) * 100)}% hilang` : last < 80 ? 'lancar' : last < 200 ? 'agak lambat' : 'lambat';
+  g.fillStyle = last == null || lost > 0 ? NET.bad : NET.dim; g.font = `600 26px ${MONO}`;
+  g.fillText(word, 28, 328);
+  g.textAlign = 'right'; g.fillStyle = NET.dim;
+  g.fillText('5 menit', W - 28, 328);
+  g.textAlign = 'left';
   return c;
 });
 

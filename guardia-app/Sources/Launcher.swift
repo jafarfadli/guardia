@@ -5,7 +5,7 @@ import AppKit
 // in ~/Koding (or a name for a new one), minutes, or a clock time. Catatan opens the notes page.
 // Typing at the top level also finds projects, songs and any row by name.
 struct Command {
-    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, photo }
+    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, photo, tray }
     var title: String
     var subtitle: String = ""
     var icon: Icon
@@ -14,17 +14,19 @@ struct Command {
     var hint: String = ""             // right-aligned, e.g. "⌘↵ claude"
     var alt: (() -> Void)? = nil      // ⌘↵
     var keepOpen = false              // rows that open a list
+    var files: [URL] = []             // rows of Laci: drawn with the files' own icons, dragged out of the island
     var run: () -> Void
 }
 
 final class Launcher {
-    enum List { case root, claude, code, newFolder, photos, timer, alarm, focus }
+    enum List { case root, claude, code, newFolder, photos, shelf, timer, alarm, focus }
     private(set) var list: List = .root
     var fill: ((String) -> Void)?
     var onList: ((List) -> Void)?
     var notes: Notes?
     var openNotes: (() -> Void)?
     var photos: Photos?
+    var shelf: Shelf?
 
     private let music: NowPlaying
     private let timer: FocusTimer
@@ -51,6 +53,7 @@ final class Launcher {
         case .code: return ("VS Code", .code)
         case .newFolder: return ("Folder baru", .folder)
         case .photos: return ("Rak foto", .photo)
+        case .shelf: return ("Laci", .tray)
         case .timer: return ("Timer", .timer)
         case .alarm: return ("Alarm", .alarm)
         case .focus: return ("Mode fokus", .focus)
@@ -62,6 +65,7 @@ final class Launcher {
         case .claude, .code: return "pilih folder di Koding…"
         case .newFolder: return "nama folder baru di Koding…"
         case .photos: return "pilih bingkai…"
+        case .shelf: return "cari file di laci…"
         case .timer: return "berapa menit? misal 10 atau 10 masak"
         case .alarm: return "jam berapa? misal 6.30 atau 7.30 bangun"
         case .focus: return "berapa menit? misal 25"
@@ -73,7 +77,8 @@ final class Launcher {
         case .claude: return "↵ buka terminal  ·  esc kembali"
         case .code: return "↵ buka di VS Code  ·  ⌘↵ Claude Code  ·  esc kembali"
         case .newFolder: return "↵ buat lalu buka di VS Code  ·  ⌘↵ buat lalu Claude Code  ·  esc kembali"
-        case .photos: return "↵ pilih foto  ·  ⌘↵ kembalikan gambarnya  ·  atau seret foto ke island"
+        case .photos: return "↵ pilih foto  ·  ⌘↵ kembalikan gambarnya"
+        case .shelf: return "seret file keluar untuk mengambilnya  ·  ↵ buka  ·  ⌘↵ keluarkan"
         case .timer, .alarm, .focus: return "↵ mulai  ·  esc kembali"
         }
     }
@@ -87,6 +92,7 @@ final class Launcher {
         case .code: return filter(folderRows(claude: false), q)
         case .newFolder: return newFolderRows(text)
         case .photos: return filter(photoRows(), q)
+        case .shelf: return shelfRows(q)
         case .timer: return timerRows(q)
         case .alarm: return alarmRows(q)
         case .focus: return focusRows(q)
@@ -130,6 +136,11 @@ final class Launcher {
         let first = notes?.text.split(separator: "\n").first.map { NoteStyle.plain(String($0)).trimmingCharacters(in: .whitespaces) } ?? ""
         rows.append(Command(title: "Catatan", subtitle: first.isEmpty ? "tulis poin, muncul di papan tulis kamar" : first, icon: .notes,
                             keywords: "catatan notes note todo tulis papan tulis daftar", boost: q.isEmpty ? 6.5 : 0) { [weak self] in self?.openNotes?() })
+        if let shelf {
+            let n = shelf.count
+            rows.append(Command(title: "Laci", subtitle: n == 0 ? "kosong · seret file ke island untuk menaruhnya" : "\(n) file · ambil di desktop mana saja", icon: .tray,
+                                keywords: "laci file taruh simpan sementara drop shelf ambil pindah", boost: q.isEmpty && n > 0 ? 6.8 : 0, keepOpen: true) { [weak self] in self?.enter(.shelf) })
+        }
         if let photos {
             let n = photos.slots.compactMap { $0 }.count
             rows.append(Command(title: "Rak foto", subtitle: n == 0 ? "pasang fotomu di rak kamar" : "\(n) dari \(Photos.count) bingkai berisi fotomu", icon: .photo,
@@ -211,6 +222,19 @@ final class Launcher {
             }
         }
         return rows
+    }
+
+    private func shelfRows(_ q: String) -> [Command] {
+        guard let shelf else { return [] }
+        let urls = shelf.urls
+        let rows = urls.map { url in
+            Command(title: url.lastPathComponent, subtitle: Launcher.tilde(url.deletingLastPathComponent()), icon: .tray, keywords: url.lastPathComponent,
+                    hint: "⌘↵ keluarkan", alt: { [weak shelf] in shelf?.remove([url]) }, files: [url]) { NSWorkspace.shared.open(url) }
+        }
+        guard q.isEmpty, urls.count > 1 else { return filter(rows, q) }
+        // all of them in one drag, and a way to empty the drawer
+        return [Command(title: "Semua \(urls.count) file", subtitle: "seret baris ini untuk mengambil semuanya sekaligus", icon: .tray,
+                        hint: "⌘↵ kosongkan laci", alt: { [weak shelf] in shelf?.clear() }, files: urls) {}] + rows
     }
 
     private func photoRows() -> [Command] {

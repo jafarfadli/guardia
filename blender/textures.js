@@ -79,8 +79,8 @@ export const TEXTURES = {
     return c;
   },
   screen() {
-    const [c, ctx] = canvas(620, 390);
-    screen(ctx, 620, 390, new Date());
+    const [c, ctx] = canvas(604, 338);
+    screen(ctx, 604, 338, new Date());
     return c;
   },
   // kilim: navy field, red and mustard border, three lozenges (worn toward cream)

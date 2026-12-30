@@ -1,6 +1,6 @@
 # Guardia
 
-Desktop Mac ini sekarang adalah satu ruangan yang digambar seperti **komik yang dicetak di kertas tua** (lihat [DESIGN.md](DESIGN.md)). Cahaya di ruangan mengikuti matahari dan cuaca sungguhan di tempatmu. Kamarnya kecil dan dilihat dari dekat, supaya yang penting terbaca dari seberang layar. Barang-barangnya ikut hidup: catatanmu dan kotak-kotak hijau GitHub di papan tulis, kalender sobek, sesi Claude di layar komputer, jarum baterai, lampu lalu lintas yang menunjukkan seberapa sibuk Mac, foto-fotomu di rak, piringan hitam yang sedang diputar, dan dua kucing yang tinggal di lantai: Maestro yang oren dan Maestra yang tuxedo.
+Desktop Mac ini sekarang adalah satu ruangan yang digambar seperti **komik yang dicetak di kertas tua** (lihat [DESIGN.md](DESIGN.md)). Cahaya di ruangan mengikuti matahari dan cuaca sungguhan di tempatmu. Kamarnya kecil dan dilihat dari dekat, supaya yang penting terbaca dari seberang layar. Barang-barangnya ikut hidup: catatanmu dan kotak-kotak hijau GitHub di papan tulis, kalender sobek, koneksi internet di layar iMac, jarum baterai, lampu lalu lintas yang menunjukkan seberapa sibuk Mac, foto-fotomu di rak, piringan hitam yang sedang diputar, dan dua kucing yang tinggal di lantai: Maestro yang oren dan Maestra yang tuxedo.
 
 ## Isinya
 
@@ -27,7 +27,8 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
   - **Catatan** → halaman bergaris untuk menulis catatan. Satu baris satu poin. Awali dengan `- ` untuk butir, `x ` untuk yang sudah selesai (dicoret), `# ` untuk judul. Esc untuk selesai. Isinya langsung tertulis dengan kapur di papan tulis kamar, dan disimpan di `~/.guardia/notes.txt`.
     - Tombol di atas halaman mengatur tampilan di papan: warna kapur (putih, kuning, pink, biru, hijau), ukuran (kecil, besar), dan gaya tulisan (tebal, garis bawah, coret, dilingkari, dikotaki, huruf cetak poster). Pilih kata lalu klik tombolnya; tanpa pilihan, gayanya berlaku untuk satu baris. Klik lagi untuk melepasnya.
     - Di balik tombol itu ada kode pendek yang juga bisa diketik sendiri: `{kuning tebal}kata{/}`. Tanpa `{/}`, gayanya berlaku sampai akhir baris. Contoh: `- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!`
-  - **Rak foto** → pilih bingkai (1–5), Enter untuk memilih foto, ⌘↵ untuk mengembalikan gambar bawaannya. Bisa juga menyeret file foto langsung ke island: foto masuk ke bingkai yang kosong, atau ke bingkai di bawah kursor kalau daftar Rak foto sedang terbuka. Foto dipotong pas bingkai dan sedikit dipudarkan supaya menyatu dengan kamar; salinannya disimpan di `~/.guardia/photos`.
+  - **Laci** → tempat transit file. Seret file apa saja ke island (island terbuka jadi kotak *Lepaskan di sini*), pindah ke desktop atau app lain, buka island → *Laci*, lalu seret filenya keluar ke tujuan. File yang sudah diambil keluar dari laci; ↵ membuka file, ⌘↵ mengeluarkannya tanpa mengambil, dan baris *Semua n file* mengambil semuanya sekaligus (⌘↵ di situ mengosongkan laci). Laci hanya mengingat letak filenya (tidak menyalin), di `~/.guardia/laci.json`. Selama ada isinya, island menampilkan laci kecil dan jumlah file.
+  - **Rak foto** → pilih bingkai (1–5), Enter untuk memilih foto, ⌘↵ untuk mengembalikan gambar bawaannya. Foto dipotong pas bingkai dan sedikit dipudarkan supaya menyatu dengan kamar; salinannya disimpan di `~/.guardia/photos`.
   - **VS Code** → pilih folder di `~/Koding`, lalu folder itu terbuka di VS Code. ⌘↵ membuka Claude Code di folder itu. Baris paling atas, **Folder baru**, meminta nama, membuat foldernya di `~/Koding` (lengkap dengan ikon kertasnya), lalu membukanya di VS Code (⌘↵: di Claude Code).
   - **Spotify**: *Putar / Jeda*, *Lagu berikutnya*, dan judul lagu apa saja untuk dicari di Spotify. Tempel link playlist Spotify untuk menyimpannya sebagai favorit; berikutnya cukup ketik namanya.
   - **Timer** → ketik jumlah menit, boleh dengan label (`10`, `25 masak`), atau pilih 5–60 menit.
@@ -74,7 +75,7 @@ Main berdua (kalau keduanya sedang santai):
   - kanan, di balik garis kapur: kotak-kotak hijau GitHub 13 minggu terakhir, sama seperti grafik kontribusi di github.com tapi berdiri. Satu baris satu minggu (terlama di atas), satu kolom satu hari (Minggu dulu), nama bulan di kiri, hari ini dilingkari. Makin hijau terang, makin banyak kontribusinya; tingkatnya diambil langsung dari GitHub (akun yang login di `gh`). Diperbarui tiap 30 menit.
   - Commit ke **repo privat** hanya terhitung kalau di GitHub kamu menyalakan Settings → Public profile → **Include private contributions on my profile**. Tanpa itu, grafik publik dan papan ini tidak melihatnya, walaupun github.com menampilkannya untukmu saat kamu login.
 - **Kalender sobek** di samping papan: tanggal, hari, dan pasaran.
-- **Layar komputer**: sesi Claude Code yang Remote Control-nya menyala. Titik **hijau** berarti sedang bekerja, **merah** berarti diam atau menunggu kamu. Kalau tidak ada sesi Remote Control, layar menampilkan kode seperti biasa.
+- **Layar iMac**: koneksi internet. Guardia melakukan ping ke `1.1.1.1` tiap 15 detik; layar menampilkan hasil terakhir dalam ms (hijau di bawah 80 ms, kuning di bawah 200 ms, merah di atasnya), batang lima menit terakhir (× merah untuk ping yang tidak berbalas), dan keterangan *lancar*, *agak lambat*, *n% hilang*, atau *putus*. Kamar diperbarui sekali semenit, atau langsung saat koneksi putus atau kembali.
 - **Panel jarum** di dinding ujung kanan meja: baterai MAC, IPHONE, AIRPODS, dan satu lagi (iPad, Magic Mouse, Keyboard, atau Trackpad). Perangkat yang tidak tersambung jarumnya diam di bawah nol. Petir kecil berarti sedang dicas; angka merah berarti ≤20%.
   - AirPods dan aksesori Bluetooth terbaca saat tersambung ke Mac.
   - iPhone/iPad terbaca lewat kabel, atau lewat Wi-Fi setelah disiapkan sekali: colok iPhone ke Mac, pilih **Trust**, lalu di Finder pilih iPhone-nya dan centang **Show this iPhone when on Wi-Fi**. Setelah itu cukup satu jaringan Wi-Fi.
@@ -89,10 +90,9 @@ Main berdua (kalau keduanya sedang santai):
 ```sh
 open -g guardia://search          # buka menu island
 open -g guardia://focus/25        # mode fokus 25 menit
-open -g guardia://rest/5          # istirahat 5 menit
 open -g guardia://stop            # hentikan timer dan mode fokus
-open -g guardia://pet/come        # panggil Maestro (pet/on, pet/off)
-open -g guardia://maestra/come    # panggil Maestra (maestra/on, maestra/off)
+open -g guardia://pet/on          # nyalakan Maestro (pet/off untuk mematikan)
+open -g guardia://maestra/on      # nyalakan Maestra (maestra/off untuk mematikan)
 open -g guardia://pet/try/laser   # coba sekarang: laser, thunder, claude, meal, feed, chase, groom, swat, plug, climb
 open -g guardia://wallpaper/off   # bekukan wallpaper jadi gambar diam (wallpaper/on untuk hidup lagi)
 open -g guardia://playpause       # play / pause musik
@@ -162,4 +162,4 @@ Perintah ini mengembalikan menu bar, warna aksen, wallpaper lama, setelan VS Cod
 - Wallpaper digambar ulang sekali semenit, dan saat sebuah widget berubah. Gambar tiap widget disimpan, jadi yang tidak berubah tidak digambar lagi. Debu di sinar matahari hanya beranimasi saat sore; hujan di jendela adalah kanvas kecil yang hanya bergerak saat hujan (diam saat Mac pakai baterai, dan berhenti sendiri saat desktop tertutup jendela).
 - Garis-garis halus yang dulu kadang muncul di wallpaper (ronde 6) ternyata dari butiran film: rumus acaknya kehabisan presisi setelah wallpaper menyala beberapa menit. Rumusnya sudah diganti.
 - Saat *Wallpaper hidup* dimatikan, ruangan beku menjadi gambar diam, termasuk widget-widgetnya. Nyalakan lagi supaya catatan, baterai, dan lainnya ikut berubah.
-- Daftar sesi Claude dibaca dari `~/.claude/sessions/`, catatan internal Claude Code, bukan format yang dijanjikan. Kalau versi Claude Code berikutnya mengubahnya, layar kembali menampilkan kode saja.
+- Sesi Claude (untuk reaksi Maestro saat Claude selesai bekerja) dibaca dari `~/.claude/sessions/`, catatan internal Claude Code, bukan format yang dijanjikan. Kalau versi Claude Code berikutnya mengubahnya, reaksi itu berhenti.

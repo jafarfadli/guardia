@@ -132,6 +132,34 @@ def gingham_material():
     return m
 
 
+def cushion_material():
+    """Red and cream gingham for the seat cushion, in the cushion's own space (a smaller check
+    than the curtains')."""
+    m, nt, g = _toon('cushion', 0.2)
+    N, L = nt.nodes, nt.links
+    tc = N.new('ShaderNodeTexCoord')
+    sep = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sep.inputs[0])
+    def stripe(axis):
+        mul = N.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = 1 / 0.045
+        L.new(sep.outputs[axis], mul.inputs[0])
+        fr = N.new('ShaderNodeMath'); fr.operation = 'FRACT'; L.new(mul.outputs[0], fr.inputs[0])
+        gt = N.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0.5
+        L.new(fr.outputs[0], gt.inputs[0])
+        return gt
+    a, b = stripe('X'), stripe('Y')
+    cnt = N.new('ShaderNodeMath'); cnt.operation = 'ADD'
+    L.new(a.outputs[0], cnt.inputs[0]); L.new(b.outputs[0], cnt.inputs[1])
+    r = N.new('ShaderNodeValToRGB'); r.color_ramp.interpolation = 'CONSTANT'
+    e = r.color_ramp.elements
+    e[0].position = 0.0; e[0].color = color('cream')
+    e[1].position = 0.4; e[1].color = tuple(color('cream')[i] * 0.5 + color('muted-red')[i] * 0.5 for i in range(3)) + (1,)
+    e2 = e.new(0.8); e2.color = color('muted-red')
+    div = N.new('ShaderNodeMath'); div.operation = 'DIVIDE'; div.inputs[1].default_value = 2
+    L.new(cnt.outputs[0], div.inputs[0]); L.new(div.outputs[0], r.inputs['Fac'])
+    L.new(r.outputs['Color'], g.inputs['Color'])
+    return m
+
+
 def keys_material():
     m, nt, g = _toon('keyboard', 0)
     N, L = nt.nodes, nt.links
@@ -270,17 +298,7 @@ def desk():
 
 def desk_items():
     top = DESK['top']
-    beige = material('plastic')
-    # the monitor: Claude Code's Remote Control sessions are listed on its screen, live
-    mx0, mx1, yf = 1.2, 1.92, D - 0.42
-    B('monitor-stand', 1.44, 1.68, yf + 0.12, yf + 0.32, top, top + 0.03, beige)
-    B('monitor-back', mx0 + 0.08, mx1 - 0.08, yf + 0.18, yf + 0.36, top + 0.1, top + 0.48, beige, bev=0.02)
-    B('monitor', mx0, mx1, yf, yf + 0.2, top + 0.03, top + 0.55, beige, bev=0.012)
-    sx0, sx1, sz0, sz1, ys = mx0 + 0.05, mx1 - 0.05, top + 0.1, top + 0.49, yf - 0.0005  # 0.62 x 0.39 m
-    plane('screen', [(sx0, ys, sz0), (sx1, ys, sz0), (sx1, ys, sz1), (sx0, ys, sz1)], tex_material('screen', 'screen.png', emit=1.0), P)
-    OVERLAYS['screen'] = [(sx0, ys - 0.0005, sz1), (sx1, ys - 0.0005, sz1), (sx1, ys - 0.0005, sz0), (sx0, ys - 0.0005, sz0)]
-    MASKED['screen'] = ['screen']
-    B('monitor-led', mx1 - 0.075, mx1 - 0.06, yf - 0.003, yf, top + 0.06, top + 0.07, material('led', '#7FB069', emit=1.0), bev=0)
+    imac()
     B('keyboard', 1.3, 1.82, D - 0.62, D - 0.47, top, top + 0.025, keys_material(), bev=0.006)
     # papers and a notebook under the lamp
     LB('paper-sheet', 0.21, 0.297, 0.003, material('paper'), (1.1, D - 0.5, top), rz=math.radians(-8), bev=0)
@@ -321,6 +339,30 @@ def desk_items():
     B('outlet', 2.61, 2.72, D - 0.008, D, 0.26, 0.37, material('plate', 'ivory'), bev=0.002)
 
 
+def imac():
+    """A 24-inch iMac in blue: a thin panel with a white bezel, a pale chin, a bent foot. Its
+    screen shows the internet connection, live (the page's netScreen)."""
+    top = DESK['top']
+    back = material('imac-back', '#3F72B0')
+    chin = material('imac-chin', '#7FA9D8')
+    bezel = material('imac-bezel', '#EEEBE3')
+    cx, w, yf = 1.56, 0.64, D - 0.40
+    x0, x1 = cx - w / 2, cx + w / 2
+    zc, zd, zt = top + 0.11, top + 0.2, top + 0.57
+    B('imac-chin', x0, x1, yf, yf + 0.026, zc, zd, chin, bev=0.012)
+    ob = B('imac-display', x0, x1, yf, yf + 0.026, zd - 0.002, zt, back, bev=0.012)
+    faces_material(ob, [back, bezel], lambda n: 1 if n.y < -0.5 else 0)
+    sx0, sx1, sz0, sz1, ys = x0 + 0.018, x1 - 0.018, zd + 0.016, zt - 0.016, yf - 0.0005  # 0.604 x 0.338 m
+    plane('screen', [(sx0, ys, sz0), (sx1, ys, sz0), (sx1, ys, sz1), (sx0, ys, sz1)], tex_material('screen', 'screen.png', emit=1.0), P)
+    OVERLAYS['screen'] = [(sx0, ys - 0.0005, sz1), (sx1, ys - 0.0005, sz1), (sx1, ys - 0.0005, sz0), (sx0, ys - 0.0005, sz0)]
+    MASKED['screen'] = ['screen']
+    # the stand: one bent sheet, down and back from the panel, then a foot forward on the desk
+    B('imac-foot', cx - 0.09, cx + 0.09, yf + 0.03, yf + 0.2, top, top + 0.01, back, bev=0.004)
+    lo, hi = Vector((cx, yf + 0.19, top + 0.008)), Vector((cx, yf + 0.04, top + 0.36))
+    leg = box('imac-stand', -0.09, 0.09, 0, (hi - lo).length, 0, 0.012, back, P, bev=0.004)
+    place(leg, lo, (0, 1, 0.35), hi - lo)
+
+
 def chair():
     """Pulled out from the desk and turned aside, as if someone just got up: it leaves the
     monitor and the drawers in sight."""
@@ -336,7 +378,7 @@ def chair():
     B('chair-rail-top', x0 - 0.01, x1 + 0.01, y0 - 0.004, y0 + 0.03, 0.82, 0.9, wood, bev=0.008)
     B('chair-rail-mid', x0 + leg, x1 - leg, y0 + 0.005, y0 + 0.025, 0.62, 0.655, wood)
     B('chair-stretcher', x0 + 0.01, x1 - 0.01, y0 + 0.01, y0 + 0.03, 0.12, 0.145, wood)
-    cardigan(x0, x1, y0)
+    seat_cushion(x0, x1, y0, y1, seat)
     # turn the whole chair about its seat's centre, then slide it left and back from the desk
     pivot = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
     parts = set(P.objects) - before
@@ -350,30 +392,30 @@ def chair():
 
 
 
-def cardigan(x0, x1, y0):
-    """Knitted cardigan over the top rail: a hanging cloth with folds and a longer sleeve."""
-    knit = stripes_material('cardigan', 'mustard', '#B38331', 260, 'X', hatch=0.3, width=0.62)
+def seat_cushion(x0, x1, y0, y1, seat):
+    """A plump gingham cushion on the seat: puffed in the middle, a button pulling it in at the
+    centre, two ties knotted round the back posts."""
+    check = cushion_material()
+    cx, cy, w, d, h = (x0 + x1) / 2, (y0 + y1) / 2 + 0.01, (x1 - x0) - 0.05, (y1 - y0) - 0.06, 0.05
     bm = bmesh.new()
-    cols, rows = 26, 18
-    grid = []
-    for j in range(rows + 1):
-        row = []
-        v = j / rows
-        z = 0.915 - v * 0.48
-        for i in range(cols + 1):
-            u = i / cols
-            x = x0 - 0.035 + u * (x1 - x0 + 0.07)
-            fold = 0.014 * math.sin(u * math.pi * 6 + 0.6) * (0.3 + v)
-            hem = 0.06 * math.sin(u * math.pi * 2.3) * v
-            row.append(bm.verts.new((x, y0 - 0.012 - fold - 0.01 * v, z + hem * 0.4)))
-        grid.append(row)
-    for j in range(rows):
-        for i in range(cols):
-            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
-    ob = mesh_obj('cardigan', bm, knit, P, smooth=True)
-    ob.modifiers.new('thick', 'SOLIDIFY').thickness = 0.006
-    # a sleeve hanging lower on one side
-    smooth_tube('cardigan-sleeve', [(x0 + 0.02, y0 - 0.03, 0.88), (x0 - 0.02, y0 - 0.05, 0.6), (x0 + 0.01, y0 - 0.06, 0.4), (x0 + 0.03, y0 - 0.05, 0.33)], 0.034, knit, P)
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=7, use_grid_fill=True)
+    for v in bm.verts:
+        u, t = v.co.x * 2, v.co.y * 2  # -1..1 across and deep
+        rim = (1 - u * u) * (1 - t * t)
+        dimple = math.exp(-(u * u + t * t) * 9)  # the button pulls the middle in
+        lift = 0.5 + v.co.z  # 0 at the bottom, 1 on top
+        v.co.x = cx + v.co.x * w * (1 - 0.06 * abs(v.co.z) * 2)
+        v.co.y = cy + v.co.y * d * (1 - 0.06 * abs(v.co.z) * 2)
+        v.co.z = seat + 0.004 + h * lift * (0.45 + 0.75 * rim - 0.35 * dimple)
+    ob = mesh_obj('seat-cushion', bm, check, P, smooth=True)
+    ob.modifiers.new('round', 'SUBSURF').levels = 2
+    C('cushion-button', cx, cy, 0.012, seat + 0.004 + h * 0.84, seat + 0.004 + h * 0.9, material('cushion-button', 'muted-red'), bev=0.003)
+    # ties round the back posts (the posts stand at y0, by the rail)
+    tie = material('cushion-tie', 'muted-red')
+    for k, x in enumerate((x0 + 0.02, x1 - 0.02)):
+        s = 1 if k == 0 else -1
+        smooth_tube(f'cushion-tie{k}', [(x + s * 0.03, y0 + 0.05, seat + 0.03), (x, y0 + 0.01, seat + 0.05), (x - s * 0.012, y0 + 0.012, seat - 0.02), (x - s * 0.02, y0 + 0.03, seat - 0.09)], 0.005, tie, P)
 
 
 def chalkboard():

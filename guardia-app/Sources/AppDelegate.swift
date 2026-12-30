@@ -16,11 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let ringer = Ringer()
     let folderIcons = FolderIcons()
     let iconWatch = IconWatch()
-    // what the room shows: notes, GitHub, Claude's sessions, batteries, the Mac's load, weather
+    // what the room shows: notes, GitHub, the internet, batteries, the Mac's load, weather
     let widgets = Widgets()
     let notes = Notes()
     let photos = Photos()
+    lazy var shelf = Shelf()
     let sessions = ClaudeSessions()
+    let net = NetPing()
     let github = GitHubStreak()
     let load = SystemLoad()
     let batteries = Batteries()
@@ -51,6 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             launcher.notes = notes
             launcher.photos = photos
             launcher.switches = { [weak self] in self?.switches() ?? [] }
+            // a drawer of its own, so the snapshot never touches the real Laci
+            let sample = Shelf(file: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-laci.json"))
+            sample.clear()
+            let repo = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            sample.add(["README.md", "DESIGN.md", "docs/HANDOFF.md"].map { AppIcons.repo?.appendingPathComponent($0) ?? repo.appendingPathComponent($0) })
+            island.shelf = sample
+            launcher.shelf = sample
             Snapshot.run(into: CommandLine.arguments[i + 1], delegate: self)
             return
         }
@@ -67,6 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.openNotes = { [weak self] in self?.island.openNotes() }
         launcher.photos = photos
         launcher.switches = { [weak self] in self?.switches() ?? [] }
+        island.shelf = shelf
+        launcher.shelf = shelf
+        shelf.onChange = { [weak self] in
+            guard let self else { return }
+            if self.island.searching { self.island.updateResults() }
+            self.island.refresh()
+        }
         startWidgets()
         launcher.fill = { [weak self] t in self?.island.fill(t) }
         island.actions = (
@@ -164,7 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let frames = { (urls: [String?]) -> [Any] in urls.map { $0 ?? NSNull() } }
         photos.onChange = { [weak self] urls in self?.widgets.set("photos", frames(urls)) }
         widgets.set("photos", frames(photos.urls))
-        sessions.onChange = { [weak self] list in self?.widgets.set("sessions", list.map { ["name": $0.name, "running": $0.running] }) }
+        net.onChange = { [weak self] p in self?.widgets.set("net", p) }
+        net.start()
         // the cats watch Claude work, and hear when a session hands the turn back
         sessions.onWork = { [weak self] busy, done in
             guard let self else { return }

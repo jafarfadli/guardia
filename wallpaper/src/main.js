@@ -3,7 +3,7 @@
 // the beam, and rain falling in the window.
 // URL parameters (previews and the host app): time=HH:MM  date=YYYY-MM-DD  still=1  dpr=2  raw=1
 // lowpower=1  demo=1 (sample widgets)  weather=clear|partly|cloudy|rain|storm|fog
-// The live layers: notes, github, sessions, batteries, load, weather, photos (setWidgets).
+// The live layers: notes, github, net, batteries, load, weather, photos (setWidgets).
 import { TOKENS } from './tokens.gen.js';
 import { roomLight } from './sun.js';
 import { Grader } from './grade.js';
@@ -97,7 +97,7 @@ function drawWidgets(ctx, px, light, date) {
     const img = W.photoImage((w.photos || [])[i], soon);
     W.masked(ctx, 'photo' + i, px, 'multiply', (g) => W.warp(g, W.photo(i, img, aspect), quad));
   }
-  const screen = W.sessionsScreen(w.sessions);
+  const screen = W.netScreen(w.net);
   if (screen && ov.screen) W.masked(ctx, 'screen', px, 'source-over', (g) => W.warp(g, screen, on('screen')));
   if (w.load && ov.signal) {
     let lens = null;
@@ -234,7 +234,7 @@ async function render() {
   const w = state.widgets;
   window.__guardia = {
     light: { name: light.name, elevation: light.elevation, phase: light.phase, frame: a.file },
-    widgets: { notes: W.parseNotes(w.notes).length, github: w.github === undefined ? null : (w.github?.total ?? 'gh?'), sessions: (w.sessions || []).length,
+    widgets: { notes: W.parseNotes(w.notes).length, github: w.github === undefined ? null : (w.github?.total ?? 'gh?'), net: w.net?.history?.length ?? null,
                photos: (w.photos || []).filter(Boolean).length,
                batteries: (w.batteries || []).map((d) => `${d.name} ${d.percent ?? '-'}`), load: w.load || null, weather: wx?.kind || null,
                loc: [Math.round(state.loc.lat * 10) / 10, Math.round(state.loc.lon * 10) / 10] },
@@ -268,7 +268,7 @@ function scheduleMinute() {
 window.guardia = {
   setNowPlaying(info) { state.nowPlaying = info; soon(); },
   setLowPower(on) { state.lowPower = !!on; document.documentElement.classList.toggle('lowpower', state.lowPower); soon(); },
-  // any of: notes, github, sessions, batteries, load, weather
+  // any of: notes, github, net, batteries, load, weather
   setWidgets(part) { Object.assign(state.widgets, part || {}); soon(); },
   setLocation(lat, lon) { if (Number.isFinite(lat) && Number.isFinite(lon)) { state.loc = { lat, lon }; soon(); } },
   rerender,
@@ -300,7 +300,7 @@ function demo() {
   return {
     notes: '# {kuning}besok\n- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!\n- beli {biru tebal}kopi{/} dan {garis}gula\n- {hijau kotak}telpon ibu\nx bayar listrik\n{cetak besar}UTS {pink}JUMAT',
     github: { weeks, total: 140 },
-    sessions: [{ name: 'DESKTOP', running: true }, { name: 'api-kampus', running: false }],
+    net: { host: '1.1.1.1', history: [22, 19, 24, 31, 18, 20, 145, 26, 21, null, 23, 19, 20, 88, 24, 22, 18, 21, 25, 23] },
     batteries: [{ name: 'MAC', percent: 84, charging: true }, { name: 'IPHONE', percent: 46 }, { name: 'AIRPODS', percent: 15 }, { name: 'MOUSE', percent: null }],
     load: 'amber',
   };

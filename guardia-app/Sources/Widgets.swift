@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 
 // What the room shows besides the time: the notes on the chalkboard, the GitHub card on the
-// cork board, Claude's sessions on the monitor, the battery dials, the toy traffic light and the
+// cork board, the internet connection on the iMac, the battery dials, the toy traffic light and the
 // weather in the window. Each source reports here; whatever changed goes to the wallpaper page
 // (window.guardia.setWidgets) a moment later, together, and the whole set again after a reload.
 final class Widgets {
@@ -50,8 +50,8 @@ final class Widgets {
 // Claude Code keeps a record per running session in ~/.claude/sessions/<pid>.json: its name, a
 // status ("busy" while it works) and, while Remote Control is on, a bridgeSessionId. This is
 // Claude Code's own bookkeeping, not a promised format: when a field is missing the session is
-// simply left out. The room's monitor lists the Remote Control sessions; the cats watch them
-// all, and hear when one that worked a while hands the turn back.
+// simply left out. The cats watch them all, and hear when one that worked a while hands the
+// turn back (the iMac shows the internet now, not the sessions).
 final class ClaudeSessions {
     struct Session: Equatable { let name: String; let running: Bool }
     struct Record: Equatable { let pid: Int32; let name: String; let busy: Bool; let remote: Bool }
@@ -219,5 +219,62 @@ final class SystemLoad {
             ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count) }
         }
         return r == KERN_SUCCESS ? info : nil
+    }
+}
+
+// ------------------------------------------------------------------ the internet, on the iMac
+// One ping to 1.1.1.1 every 15 s (/sbin/ping needs no permission); the last twenty answers in
+// ms, nil for none. The room redraws whenever a widget changes, so the history goes out once a
+// minute, or at once when the line goes down or comes back.
+final class NetPing {
+    static let host = "1.1.1.1"
+    var onChange: (([String: Any]) -> Void)?
+    private(set) var history: [Double?] = []
+    private var timer: Timer?
+    private var lastSent = Date.distantPast
+    private var wasUp: Bool?
+    private let queue = DispatchQueue(label: "id.guardia.ping", qos: .utility)
+
+    func start() {
+        guard timer == nil else { return }
+        probe()
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.probe() }
+        timer?.tolerance = 2
+    }
+
+    private func probe() {
+        queue.async { [weak self] in
+            let ms = NetPing.ping()
+            DispatchQueue.main.async { self?.add(ms) }
+        }
+    }
+
+    private func add(_ ms: Double?) {
+        history.append(ms)
+        if history.count > 20 { history.removeFirst(history.count - 20) }
+        let up = ms != nil
+        guard up != wasUp || Date().timeIntervalSince(lastSent) >= 59 else { return }
+        wasUp = up
+        lastSent = Date()
+        onChange?(payload)
+    }
+
+    var payload: [String: Any] { ["host": NetPing.host, "history": history.map { ms -> Any in ms.map { ($0 * 10).rounded() / 10 } ?? NSNull() }] }
+
+    /// One echo, two seconds at most: its round trip in ms, or nil.
+    static func ping() -> Double? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/sbin/ping")
+        p.arguments = ["-n", "-q", "-c", "1", "-t", "2", host]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        p.waitUntilExit()
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        // "round-trip min/avg/max/stddev = 12.345/12.345/12.345/0.000 ms"
+        guard p.terminationStatus == 0, let line = text.split(separator: "\n").first(where: { $0.contains("min/avg/max") }),
+              let nums = line.split(separator: "=").last?.split(separator: "/"), nums.count >= 2 else { return nil }
+        return Double(nums[1].trimmingCharacters(in: .whitespaces))
     }
 }

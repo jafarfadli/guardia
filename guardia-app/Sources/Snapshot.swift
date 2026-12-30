@@ -42,6 +42,10 @@ enum Snapshot {
         delegate.focus.start(minutes: 25)
         shot("status-timer") { isl.nowPlaying = nil }
         delegate.focus.stop()
+        shot("drop") { isl.view.dropping = 2 }
+        isl.view.dropping = 0
+        shot("status-shelf") { isl.nowPlaying = nil }
+        shot("toast-shelf") { isl.showToast(icon: "tray", text: "2 file masuk laci", expand: true) }
         shot("status-toast") { isl.showToast(icon: "plug", text: "Ngecas · 82%") }
         isl.view.toast = nil
         shot("search") { isl.previewSearch("") }
@@ -57,6 +61,7 @@ enum Snapshot {
         shot("search-project") { isl.previewSearch("seoul") }
         shot("search-music") { isl.previewSearch("putar sheila on 7") }
         shot("search-switches") { isl.previewSearch("maes") }
+        shot("search-shelf") { isl.previewSearch("", list: .shelf) }
         isl.endPreviewSearch()
         shot("notes") { isl.previewNotes("# {kuning}besok\n- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!\n- beli {biru tebal}kopi{/} dan {garis}gula\n- {hijau kotak}telpon ibu\nx bayar listrik\n{cetak besar}UTS {pink}JUMAT") }
         shot("notes-empty") { isl.previewNotes("") }
