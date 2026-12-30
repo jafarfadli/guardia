@@ -1,18 +1,44 @@
 import Foundation
 
-// What the chess app tells, and what the island says about it. It sends data, not sentences; the one
-// exception is why a move is best, in English and in a handful of forms, which is translated here.
+// The chess app, what it tells, and what the island says about it. It sends data, not sentences; the
+// one exception is why a move is best, in English and in a handful of forms, which is translated here.
+final class Chess {
+    struct Now: Equatable {
+        var phase = RemoteApp.Phase.missing, state = ChessState()
+        /// Installed here: without that the island doesn't mention chess at all.
+        var known: Bool { phase != .missing }
+        /// There is something to switch off.
+        var runs: Bool { phase == .on || phase == .failed(.silent) || phase == .failed(.late) }
+        /// Everything it needs is there, so its settings make sense.
+        var works: Bool { phase == .on && state.permission && !state.themes.isEmpty && state.phase != .engine }
+    }
+    let app = RemoteApp(name: "catur")
+    var now = Now() { didSet { if now != oldValue { onChange?(oldValue) } } }
+    /// Called with what it was before.
+    var onChange: ((Now) -> Void)?
+    /// While the island is open it may cover the board, so that isn't read.
+    var hold = false { didSet { if hold != oldValue { app.send("hold", hold) } } }
+
+    init() {
+        app.onMessage = { [unowned self] m in now.state = ChessState(m) }
+        app.onChange = { [unowned self] in
+            now = Now(phase: app.phase, state: app.phase == .on ? now.state : ChessState())
+            if app.phase == .on, hold { app.send("hold", true) }
+        }
+    }
+}
+
 struct ChessState: Equatable {
     enum Phase: String { case off, looking, reading, unreadable, ready, permission, stuck, engine }
     struct Move: Equatable { var piece = "pawn", to = "", takes: String?, castle: String?, promotes: String?, check = false, mate = false }
     struct Hint: Equatable { var step = 0, piece: String?, square: String? }
 
     var phase = Phase.off, live = false, permission = true
-    var side: String?, over = "", best: Move?, score: String?, share: Double?, reason = "", hint: Hint?
+    var side: String?, over = "", best: Move?, score: String?, reason = "", hint: Hint?
     var arrows = true, arrowsWork = true, hints = false
     var good = 3, threats = true, evaluation = true, reasons = true, marks = true, atOnce = false, moves = 4
     var canSwitch = false, canHint = false, canStep = false, canReport = false
-    var theme = "", themes: [String] = [], pid: Int32 = 0
+    var theme = "", themes: [String] = []
 
     init() {}
     init(_ m: [String: Any]) {
@@ -20,7 +46,7 @@ struct ChessState: Equatable {
         phase = (m["phase"] as? String).flatMap(Phase.init) ?? .off
         live = b(m, "live", false); permission = b(m, "permission", true)
         side = m["side"] as? String; over = m["over"] as? String ?? ""
-        score = m["score"] as? String; share = m["share"] as? Double; reason = m["reason"] as? String ?? ""
+        score = m["score"] as? String; reason = m["reason"] as? String ?? ""
         if let x = m["best"] as? [String: Any], let to = x["to"] as? String {
             best = Move(piece: x["piece"] as? String ?? "pawn", to: to, takes: x["takes"] as? String, castle: x["castle"] as? String, promotes: x["promotes"] as? String, check: b(x, "check", false), mate: b(x, "mate", false))
         }
@@ -30,7 +56,7 @@ struct ChessState: Equatable {
         good = o?["multipv"] as? Int ?? 3; moves = o?["line_moves"] as? Int ?? 4
         threats = b(o, "threats", true); evaluation = b(o, "evaluation", true); reasons = b(o, "reasons", true); marks = b(o, "marks", true); atOnce = b(o, "line_at_once", false)
         canSwitch = b(c, "switchTurn", false); canHint = b(c, "hint", false); canStep = b(c, "moves", false); canReport = b(c, "report", false)
-        theme = m["theme"] as? String ?? ""; themes = m["themes"] as? [String] ?? []; pid = Int32(m["pid"] as? Int ?? 0)
+        theme = m["theme"] as? String ?? ""; themes = m["themes"] as? [String] ?? []
     }
 }
 
@@ -78,13 +104,13 @@ enum ChessText {
 
     static func side(_ s: String?) -> String { s == "white" ? "giliran putih" : s == "black" ? "giliran hitam" : "" }
 
-    /// The word beside the switch, and the colour of its dot.
+    /// The words beside the switch, and the colour of the dot before them.
     static func status(_ s: ChessState) -> (String, Tint) {
         if !s.permission { return ("Belum ada izin", .orange) }
         switch s.phase {
         case .off: return ("Dijeda", .soft)
-        case .looking: return ("Mencari papan", .orange)
-        case .reading: return ("Membaca papan", .orange)
+        case .looking: return ("Mencari papan", .soft)
+        case .reading: return ("Membaca papan", .soft)
         case .unreadable: return ("Tidak terbaca", .orange)
         case .ready: return ("Membaca papan", .green)
         case .permission: return ("Belum ada izin", .orange)
@@ -93,9 +119,29 @@ enum ChessText {
         }
     }
 
+    /// The folded island: the board in the colour of how it goes, and the score.
+    static func pill(_ s: ChessState) -> (tint: Tint, word: String?) {
+        let tint = status(s).1
+        return (tint == .green ? .text : tint, s.phase == .ready ? s.score.map(score) : nil)
+    }
+
     /// The card: what matters most now, in one line and a half, and the button that helps.
     struct Card: Equatable {
-        enum Button: Equatable { case start, retry, restart, permission, turn, window, addTheme, live, none }
+        enum Button: Equatable { case start, retry, restart, permission, turn, window, addTheme, live, none
+            var label: String {
+                switch self {
+                case .start: return "Nyalakan"
+                case .retry: return "Coba lagi"
+                case .restart: return "Mulai ulang"
+                case .permission: return "Buka Setelan"
+                case .turn: return "Ganti giliran"
+                case .window: return "Buka jendela"
+                case .addTheme: return "Tambah tema"
+                case .live: return "Baca papan"
+                case .none: return ""
+                }
+            }
+        }
         var big = "", title = "", sub = "", button = Button.none, busy = false
     }
 
@@ -108,10 +154,10 @@ enum ChessText {
         case .failed(.elsewhere): return Card(title: "Catur sudah menyala di luar Guardia", sub: "Matikan dulu dari ikon kuda di menu bar", button: .retry)
         case .failed(.late): return Card(title: "Catur terlalu lama menyala", sub: "Catatannya di ~/Library/Logs/Guardia", button: .restart)
         case .failed(.ended): return Card(title: "Catur berhenti sendiri", sub: "Catatannya di ~/Library/Logs/Guardia", button: .retry)
-        case .failed(.gone): return Card(title: "Catur tidak ditemukan", sub: "Folder chess-sf sepertinya pindah", button: .retry)
+        case .failed(.gone): return Card(title: "Catur tidak ditemukan", sub: "Foldernya sepertinya pindah. Nyalakan sekali dari Terminal", button: .retry)
         case .on: break
         }
-        if !s.permission { return Card(title: "Belum boleh melihat layar", sub: "Izinkan Guardia di Perekaman Layar, lalu mulai ulang", button: .permission) }
+        if !s.permission { return Card(title: "Belum boleh melihat layar", sub: "Izinkan Guardia merekam layar, lalu mulai ulang", button: .permission) }
         if s.phase == .engine { return Card(title: "Stockfish bermasalah", sub: "Keterangannya ada di jendela", button: .window) }
         if s.phase == .stuck { return Card(title: "Rekaman layar macet", sub: "Tutup app lain yang merekam layar, lalu mulai ulang", button: .restart) }
         if s.themes.isEmpty { return Card(title: "Belum ada tema papan", sub: "Buka posisi awal di situs caturmu, lalu tambahkan", button: .addTheme) }
@@ -130,6 +176,6 @@ enum ChessText {
             return Card(big: "?", title: "Cari langkahnya dulu", sub: "Petunjuk pertama: bidaknya · \(turn)", button: .turn)
         }
         guard let b = s.best else { return Card(big: "…", title: "Menghitung", sub: turn, button: .turn) }
-        return Card(big: s.score.map(score) ?? "", title: move(b), sub: [reason(s.reason), turn].filter { !$0.isEmpty }.joined(separator: " · "), button: .turn)
+        return Card(big: s.score.map(score) ?? "", title: move(b), sub: [b.mate ? "" : reason(s.reason), turn].filter { !$0.isEmpty }.joined(separator: " · "), button: .turn)
     }
 }

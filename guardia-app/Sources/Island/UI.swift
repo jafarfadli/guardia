@@ -68,6 +68,7 @@ extension Command.Icon {
         case .app: return "app.fill"
         case .lock: return "lock.fill"
         case .photo: return "photo.fill"
+        case .chess: return "checkerboard.rectangle"
         }
     }
 }
@@ -95,12 +96,12 @@ struct RoundButton: View {
 
 struct CapsuleButton: View {
     let title: String
-    var fill = UI.fillStrong
+    var fill = UI.fillStrong, ink = UI.text
     let run: () -> Void
     @State private var over = false
     var body: some View {
         Button(action: run) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(UI.text).lineLimit(1)
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink).lineLimit(1).fixedSize()
                 .padding(.horizontal, 14).frame(height: 32)
                 .background(fill, in: Capsule())
                 .overlay(Capsule().fill(.white.opacity(over ? 0.10 : 0)))
@@ -148,5 +149,142 @@ struct Cover: View {
             }
         }
         .frame(width: size, height: size).clipShape(shape)
+    }
+}
+
+// ---------------------------------------------------------------------- the pages of other apps
+// A row of one of those pages is a dark card; what can be pressed on it is lighter.
+extension View {
+    func rowCard(_ height: CGFloat = IslandState.toolRow, fill: Color = UI.fill) -> some View {
+        frame(maxWidth: .infinity).frame(height: height).background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct Switch: View {
+    let label: String, on: Bool
+    var enabled = true
+    let run: (Bool) -> Void
+    var body: some View {
+        Button { run(!on) } label: {
+            Capsule().fill(on ? UI.green : UI.fillStrong).frame(width: 38, height: 23)
+                .overlay(alignment: on ? .trailing : .leading) { Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.25), radius: 1.5, y: 1) }
+                .animation(.easeOut(duration: 0.15), value: on).contentShape(Capsule())
+        }
+        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(label).accessibilityValue(on ? "nyala" : "mati").accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// A switch with its name; the whole row flips it.
+struct SwitchRow: View {
+    let symbol: String, title: String, on: Bool
+    var enabled = true, help = ""
+    let run: (Bool) -> Void
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(UI.text).frame(width: 18)
+            Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(UI.text).lineLimit(1)
+            Spacer(minLength: 0)
+            Switch(label: title, on: on, enabled: enabled, run: run)
+        }
+        .padding(.horizontal, 14).rowCard().contentShape(Rectangle()).onTapGesture { if enabled { run(!on) } }.help(help)
+    }
+}
+
+/// Something to do now, with the keys that do it from anywhere.
+struct ActionTile: View {
+    let symbol: String, title: String, keys: String
+    var enabled = true, help = ""
+    let run: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: run) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).font(.system(size: 12.5, weight: .semibold))
+                Text(title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                Text(keys).font(.system(size: 11.5, weight: .medium)).foregroundStyle(UI.soft).padding(.horizontal, 6).padding(.vertical, 2.5).background(UI.fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .foregroundStyle(UI.text).opacity(enabled ? 1 : 0.4)
+            .rowCard(IslandState.toolButton, fill: enabled ? UI.fillStrong : UI.fill)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(over && enabled ? 0.06 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressed()).disabled(!enabled).onHover { over = $0 }.help(help)
+    }
+}
+
+/// One of a few.
+struct Segments: View {
+    let label: String, all: [Int], chosen: Int
+    let run: (Int) -> Void
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(all, id: \.self) { n in
+                Button { run(n) } label: {
+                    Text("\(n)").font(.system(size: 13, weight: .semibold)).foregroundStyle(n == chosen ? UI.text : UI.soft).frame(width: 30, height: 23)
+                        .background(n == chosen ? UI.fillStrong : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("\(label) \(n)").accessibilityAddTraits(n == chosen ? .isSelected : [])
+            }
+        }.padding(2).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// A word that is on or off, in a row of them.
+struct Pick: View {
+    let title: String, on: Bool
+    var help = ""
+    let run: (Bool) -> Void
+    var body: some View {
+        Button { run(!on) } label: {
+            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(on ? .black : UI.soft).fixedSize()
+                .padding(.horizontal, 12).frame(height: 27).background(on ? Color.white.opacity(0.92) : UI.fillStrong, in: Capsule()).contentShape(Capsule())
+        }.buttonStyle(Pressed()).help(help).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A row that opens a menu below itself.
+struct MenuRow: View {
+    let title: String, value: String
+    let menu: () -> NSMenu
+    @State private var over = false
+    @State private var anchor = Anchor()
+    final class Anchor { weak var view: NSView? }
+    private struct Here: NSViewRepresentable {
+        let anchor: Anchor
+        func makeNSView(context: Context) -> NSView { let v = NSView(); anchor.view = v; return v }
+        func updateNSView(_ v: NSView, context: Context) { anchor.view = v }
+    }
+    var body: some View {
+        Button {
+            guard let v = anchor.view, v.window != nil else { return }
+            let m = menu()
+            m.appearance = NSAppearance(named: .darkAqua)
+            m.minimumWidth = 200
+            m.popUp(positioning: nil, at: NSPoint(x: 0, y: v.isFlipped ? v.bounds.maxY + 5 : -5), in: v)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(UI.text)
+                    Text(value).font(.system(size: 12)).foregroundStyle(UI.soft).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(UI.faint)
+            }
+            .padding(.horizontal, 14).rowCard(fill: over ? UI.fillHover : UI.fill).background(Here(anchor: anchor)).contentShape(Rectangle())
+        }
+        .buttonStyle(Pressed()).onHover { over = $0 }.accessibilityLabel(title).accessibilityValue(value)
+    }
+}
+
+/// Words at the bottom of a page that do something.
+struct FootLink: View {
+    let title: String
+    var color = UI.soft, enabled = true
+    let run: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: run) {
+            Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(over && enabled && color == UI.soft ? UI.text : color).opacity(enabled ? 1 : 0.5).frame(height: 28).contentShape(Rectangle())
+        }.buttonStyle(Pressed()).disabled(!enabled).onHover { over = $0 }
     }
 }

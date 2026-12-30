@@ -4,9 +4,9 @@ import SwiftUI
 // written when it changed, so nothing is drawn again for nothing.
 @Observable final class IslandState {
     enum Page: Equatable {
-        case status, music, timer, toast, ring, drop, dragging, home, list, notes
+        case status, music, timer, toast, ring, drop, dragging, home, list, notes, chess
         /// The big black sheet, with the keyboard.
-        var open: Bool { self == .home || self == .list || self == .notes }
+        var open: Bool { self == .home || self == .list || self == .notes || self == .chess }
     }
     /// One piece of the folded island.
     enum Part: Equatable {
@@ -50,6 +50,9 @@ import SwiftUI
     var dropping = 0
     var inShelf = 0
 
+    // another app that is driven from here
+    var chess = Chess.Now()
+
     // the open island
     var crumb: String?
     var placeholder = ""
@@ -73,6 +76,8 @@ import SwiftUI
     static let width: CGFloat = 640, header: CGFloat = 60, row: CGFloat = 50, footer: CGFloat = 42, visible = 7
     static let tile: CGFloat = 78, card: CGFloat = 58, label: CGFloat = 26
     static let folded: CGFloat = 28
+    // the pages of other apps
+    static let toolHeader: CGFloat = 58, toolCard: CGFloat = 74, toolRow: CGFloat = 54, toolButton: CGFloat = 44
     static let noteText = CGRect(x: NotesPage.side + 18, y: NotesPage.top + NotesPage.tools + 4, width: width - NotesPage.side - 30, height: 420 - footer - NotesPage.top - NotesPage.tools - 8)
 
     var cards: Int { (song == nil ? 0 : 1) + (countdown == nil && !focusOn ? 0 : 1) }
@@ -92,6 +97,9 @@ import SwiftUI
         case .list:
             return CGSize(width: IslandState.width, height: IslandState.header + CGFloat(min(IslandState.visible, max(1, rows.count))) * IslandState.row + 8 + IslandState.footer)
         case .notes: return CGSize(width: IslandState.width, height: 420)
+        case .chess:
+            let settings = chess.works ? 8 + IslandState.toolButton + 4 * (8 + IslandState.toolRow) : 0
+            return CGSize(width: IslandState.width, height: IslandState.toolHeader + IslandState.toolCard + settings + 14 + (chess.runs ? IslandState.footer : 0))
         }
     }
     static let dragText = "Lepaskan di app tujuan"

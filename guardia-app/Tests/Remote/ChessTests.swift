@@ -50,6 +50,12 @@ func chessTests() {
     same(title(.on) { $0.phase = .off }, ("Tidak membaca papan", .live)); same(title(.on) { $0.phase = .looking }, ("Mencari papan di layar", .none))
     same(title(.on) { $0.phase = .reading }, ("Membaca posisinya…", .none)); same(title(.on) { $0.phase = .unreadable }, ("Posisi tidak terbaca", .window))
     same(title(.on) { $0.over = "checkmate"; $0.best = nil }, ("Skak mat", .none)); same(title(.on) { $0.over = "over"; $0.best = nil }, ("Permainan selesai", .none))
+    var mated = s; mated.best = M(piece: "queen", to: "f7", mate: true); mated.reason = "checkmate"
+    equal(ChessText.card(.on, mated).sub, "giliran putih", "mate is said once")
+    // the folded island
+    equal(ChessText.pill(s).word, "+0,3", "the score"); check(ChessText.pill(s).tint == .text, "white while all is well")
+    var lost = s; lost.phase = .looking
+    check(ChessText.pill(lost).word == nil && ChessText.pill(lost).tint == .soft, "no old score while it looks for the board")
     same(title(.on) { $0.best = nil; $0.score = nil }, ("Menghitung", .turn))
     same(title(.on) { $0.best = nil; $0.hint = .init() }, ("Cari langkahnya dulu", .turn))
     same(title(.on) { $0.best = nil; $0.hint = .init(step: 1, piece: "knight", square: "g1") }, ("Gerakkan kuda di g1", .turn))

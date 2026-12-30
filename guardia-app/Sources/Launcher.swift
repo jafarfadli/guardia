@@ -4,7 +4,7 @@ import AppKit
 // a folder in ~/Koding (or a name for a new one), minutes, or a clock time. Typing on the home page
 // gives one list of apps, files, folders and commands, best first.
 struct Command {
-    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, tray, app, lock, photo }
+    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, tray, app, lock, photo, chess }
     var title: String
     var subtitle: String = ""
     var icon: Icon
@@ -31,6 +31,8 @@ final class Launcher {
     var openNotes: ((String?) -> Void)?
     var shelf: Shelf?
     var photos: Photos?
+    var chess: Chess?
+    var openChess: (() -> Void)?
     /// The names of files and apps, and what was opened before.
     var index: SearchIndex?
     var apps: AppList?
@@ -109,7 +111,8 @@ final class Launcher {
     }
 
     // ------------------------------------------------------------------ the home page
-    /// The tiles, always the same eight in the same places.
+    /// The tiles, always the same eight in the same places. Spotify's makes room for chess where that
+    /// is installed: a song that plays has its own card, and its commands are found by typing.
     private func home() -> [Command] {
         let inShelf = shelf?.count ?? 0
         return [
@@ -120,7 +123,9 @@ final class Launcher {
             Command(title: "Timer", icon: .timer, keepOpen: true) { [weak self] in self?.enter(.timer) },
             Command(title: "Alarm", icon: .alarm, hint: alarms.list.isEmpty ? "" : "\(alarms.list.count)", keepOpen: true) { [weak self] in self?.enter(.alarm) },
             Command(title: "Fokus", icon: .focus, hint: focus.on ? "aktif" : "", keepOpen: true) { [weak self] in self?.enter(.focus) },
-            Command(title: "Spotify", icon: .music) { Launcher.openApp("com.spotify.client") },
+            chess?.now.known == true
+                ? Command(title: "Catur", icon: .chess, hint: chess?.now.phase == .on ? "aktif" : "", keepOpen: true) { [weak self] in self?.openChess?() }
+                : Command(title: "Spotify", icon: .music) { Launcher.openApp("com.spotify.client") },
         ]
     }
 
@@ -161,6 +166,10 @@ final class Launcher {
                             enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.shelf) })
         rows.append(Command(title: "Timer", subtitle: "Hitung mundur dalam menit", icon: .timer, keywords: "timer hitung mundur menit pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.timer) })
         rows.append(Command(title: "Alarm", subtitle: "Berbunyi pada jam tertentu", icon: .alarm, keywords: "alarm bangun jam pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.alarm) })
+        if let c = chess, c.now.known {
+            rows.append(Command(title: "Catur", subtitle: c.now.phase == .on ? ChessText.status(c.now.state).0 : "Analisis papan di layar, dari Stockfish", icon: .chess, keywords: "catur chess stockfish papan analisis puzzle langkah", enter: "Buka", keepOpen: true) { [weak self] in self?.openChess?() })
+            if c.now.runs { rows.append(Command(title: "Matikan catur", icon: .stop, keywords: "matikan catur chess stop tutup berhenti", enter: "Matikan") { c.app.stop() }) }
+        }
         if !focus.on {
             rows.append(Command(title: "Mode fokus", subtitle: Launcher.focusText, icon: .focus, keywords: "fokus focus mode kerja belajar", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.focus) })
         }

@@ -90,6 +90,8 @@ enum Snapshot {
         isl.endRing()
         isl.showToast(icon: "tray", text: "2 file masuk Laci", expand: true); shot("toast")
         isl.showToast(icon: "plug", text: "Ngecas · 82%"); shot("status-toast")
+        isl.endToast()
+        chess(delegate, shot)
         let only = ProcessInfo.processInfo.environment["GUARDIA_SNAPSHOT"]
         if only == "island" { exit(0) }
         rooms(delegate, out)
@@ -118,6 +120,37 @@ enum Snapshot {
         }
 
         exit(0)
+    }
+
+    /// Chess in everything that can be the matter with it, as its app would tell.
+    private static func chess(_ delegate: AppDelegate, _ shot: (String, IslandController.Preview) -> Void) {
+        let c = delegate.chess
+        func ready(_ change: (inout [String: Any]) -> Void = { _ in }) -> ChessState {
+            var m: [String: Any] = ["phase": "ready", "live": true, "permission": true, "side": "white", "over": "", "best": ["piece": "knight", "from": "g1", "to": "f3"], "score": "+1.42",
+                                    "reason": "forks king and rook", "arrows": true, "arrowsWork": true, "hints": false, "theme": "chess.com default", "themes": ["chess.com default", "lichess cokelat"],
+                                    "options": ["multipv": 2, "threats": true, "evaluation": true, "reasons": true, "marks": false, "line_at_once": false, "line_moves": 4],
+                                    "can": ["switchTurn": true, "hint": false, "moves": true, "report": true]]
+            change(&m)
+            return ChessState(m)
+        }
+        func page(_ name: String, _ phase: RemoteApp.Phase, _ state: ChessState = .init()) { c.now = .init(phase: phase, state: state); shot("chess-" + name, .init(tool: .chess)) }
+        page("off", .off); page("starting", .starting); page("elsewhere", .failed(.elsewhere)); page("silent", .failed(.silent)); page("ended", .failed(.ended))
+        page("permission", .on, ready { $0["permission"] = false }); page("no-theme", .on, ready { $0["themes"] = [String]() })
+        page("ready", .on, ready())
+        page("long", .on, ready { $0["best"] = ["piece": "pawn", "to": "h8", "takes": "rook", "promotes": "queen", "check": true]; $0["score"] = "-12.40"; $0["reason"] = "forks king, 2 rooks and knight"; $0["side"] = "black" })
+        page("mate", .on, ready { $0["best"] = ["piece": "queen", "to": "f7", "takes": "pawn", "mate": true]; $0["score"] = "#1"; $0["reason"] = "checkmate" })
+        page("hint", .on, ready { $0["best"] = nil; $0["score"] = nil; $0["hints"] = true; $0["hint"] = ["step": 0]; $0["can"] = ["switchTurn": true, "hint": true, "moves": false, "report": true] })
+        page("hint-piece", .on, ready { $0["best"] = nil; $0["score"] = nil; $0["hints"] = true; $0["hint"] = ["step": 1, "piece": "knight", "square": "g1"]; $0["can"] = ["switchTurn": true, "hint": true] })
+        page("paused", .on, ready { $0["phase"] = "off"; $0["live"] = false; $0["can"] = [:] as [String: Bool] }); page("looking", .on, ready { $0["phase"] = "looking"; $0["can"] = [:] as [String: Bool] })
+        page("unreadable", .on, ready { $0["phase"] = "unreadable"; $0["can"] = ["report": true] }); page("stuck", .on, ready { $0["phase"] = "stuck" })
+        c.now = .init(phase: .on, state: ready())
+        shot("chess-pill", .init()); shot("chess-home", .init(search: "")); shot("chess-search", .init(search: "catur"))
+        let song = delegate.island.nowPlaying
+        delegate.island.nowPlaying = NowPlaying.Track(source: "Spotify", id: "x", title: "Sampai Jadi Debu", artist: "Banda Neira", playing: true, duration: 236, position: 81, stamp: Date())
+        shot("chess-pill-music", .init())
+        delegate.focus.start(minutes: 25); shot("chess-pill-timer", .init()); delegate.focus.stop()
+        delegate.island.nowPlaying = song
+        c.now = .init()
     }
 
     private static func save(_ img: CGImage?, _ url: URL) {

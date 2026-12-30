@@ -24,6 +24,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var shelf: Shelf?
     var timer: FocusTimer?
     var launcher: Launcher?
+    var chess: Chess?
     var nowPlaying: NowPlaying.Track? { didSet { refresh() } }
     var power = Power.read() { didSet { if power != oldValue { refresh() } } }
     var focusOn = false { didSet { if focusOn != oldValue { refresh() } } }
@@ -33,6 +34,9 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private(set) var running = false
     private(set) var searching = false
     private(set) var editingNotes = false
+    /// The page of another app that is open.
+    private(set) var tool: IslandState.Page?
+    var isOpen: Bool { searching || editingNotes || tool != nil }
     private(set) var dropping = 0
     private(set) var ringing: (title: String, subtitle: String, action: (label: String, run: () -> Void)?, dismiss: () -> Void)?
     private var dragging = false
@@ -125,8 +129,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     func stop() {
         guard running else { return }
         running = false
-        if searching { closeSearch() }
-        if editingNotes { closeNotes() }
+        close()
         tick?.invalidate(); tick = nil
         panel.orderOut(nil)
     }
@@ -190,6 +193,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         if dragging { return .dragging }
         if dropping > 0 { return .drop }
         if editingNotes { return .notes }
+        if let tool { return tool }
         if searching { return launcher?.list == .root && !state.typed ? .home : .list }
         if ringing != nil { return .ring }
         if toastUntil != nil, toastOpens { return .toast }
@@ -204,13 +208,21 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func pill() -> [IslandState.Part] {
         if toastUntil != nil, !toastOpens { return [.symbol(state.toast.symbol, state.toast.tint), .text(state.toast.text, .text, max: 330)] }
         let time = IslandState.Part.text(IslandController.hhmm.string(from: Date()), .text, max: 60)
+        // the two that matter most: the first with its word, the second only shows its face
+        var faces: [IslandState.Part] = [], words: [IslandState.Part?] = []
+        let counting = timer?.running == true
+        if let t = timer, counting { faces.append(.symbol(t.kind == .focus ? "moon.fill" : "timer", .orange)); words.append(.text(Launcher.clock(t.remaining), .orange, max: 80)) }
+        if let c = chess?.now, c.phase == .on {
+            let p = ChessText.pill(c.state)
+            faces.append(.symbol("checkerboard.rectangle", p.tint)); words.append(p.word.map { .text($0, .text, max: 60) })
+        }
+        if let t = nowPlaying { faces.append(.cover(t.cover)); words.append(.text(t.title, .soft, max: 170)) }
         var out: [IslandState.Part] = [time]
-        if let t = timer, t.running {
-            if let s = nowPlaying { out.insert(.cover(s.cover), at: 0) }
-            out += [.symbol(t.kind == .focus ? "moon.fill" : "timer", .orange), .text(Launcher.clock(t.remaining), .orange, max: 80)]
-        } else if let s = nowPlaying {
-            out.insert(.cover(s.cover), at: 0)
-            out.append(.text(s.title, .soft, max: 170))
+        if let first = faces.first {
+            let alone = faces.count == 1
+            if !alone || !counting { out.insert(alone ? first : faces[1], at: 0) }
+            if !alone || counting { out.append(first) }
+            if let w = words[0] { out.append(w) }
         }
         if focusOn, timer?.running != true { out.append(.symbol("moon.fill", .green)) }
         if state.inShelf > 0 { out += [.symbol("tray.full.fill", .soft), .text("\(state.inShelf)", .text, max: 30)] }
@@ -228,6 +240,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let animated = animated && !IslandRoot.still
         put(\.dropping, dropping > 0 ? dropping : state.dropping)
         put(\.focusOn, focusOn)
+        put(\.chess, chess?.now ?? .init())
         put(\.song, nowPlaying.map { .init(title: $0.title, artist: $0.artist, playing: $0.playing, duration: $0.duration, cover: $0.cover) })
         put(\.countdown, timer.flatMap { t in t.running ? .init(clock: Launcher.clock(t.remaining), name: t.name, part: (1 - max(0, t.remaining) / max(1, t.total)), focus: t.kind == .focus) : nil })
         if let r = ringing { put(\.ringing, .init(title: r.title, subtitle: r.subtitle, action: r.action?.label.capitalizedFirst)) }
@@ -251,6 +264,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             }
             if animated { withAnimation(UI.morph, apply) } else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t, apply) }
         }
+        chess?.hold = next.open
         updateLevel()
     }
 
@@ -293,14 +307,14 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     /// A click on the island itself, not on a button.
     func clicked() {
-        guard !searching, !editingNotes, ringing == nil, !dragging else { return }
+        guard !isOpen, ringing == nil, !dragging else { return }
         openSearch()
     }
 
     // ------------------------------------------------------------------ toasts, songs, ringing
     func showToast(icon: String, text: String, seconds: Double = 3.2, expand: Bool = false) {
         let looks: [String: (String, Tint)] = ["plug": ("bolt.fill", .green), "low": ("battery.25percent", .red), "bell": ("bell.fill", .orange), "cat": ("cat.fill", .text),
-                                               "tray": ("tray.full.fill", .text), "note": ("note.text", .text), "copy": ("doc.on.doc.fill", .text), "key": ("keyboard.fill", .text)]
+                                               "tray": ("tray.full.fill", .text), "note": ("note.text", .text), "copy": ("doc.on.doc.fill", .text), "key": ("keyboard.fill", .text), "chess": ("checkerboard.rectangle", .orange)]
         let look = looks[icon] ?? ("sparkle", .text)
         state.toast = (look.0, look.1, text)
         toastOpens = expand
@@ -308,17 +322,18 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         refresh()
     }
 
+    func endToast() { toastUntil = nil; refresh() }
+
     func trackChanged() {
         // a new song: open up for a moment so it registers, then fold back
-        guard nowPlaying != nil, !hover, !searching, !editingNotes else { refresh(); return }
+        guard nowPlaying != nil, !hover, !isOpen else { refresh(); return }
         peek = true
         refresh()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in self?.peek = false; self?.refresh() }
     }
 
     func ring(title: String, subtitle: String, action: (label: String, run: () -> Void)?, dismiss: @escaping () -> Void) {
-        if searching { closeSearch() }
-        if editingNotes { closeNotes() }
+        close()
         ringing = (title, subtitle, action, dismiss)
         refresh()
     }
@@ -328,7 +343,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// Opens the island, with `text` already typed when there is one.
     func openSearch(_ text: String = "", list: Launcher.List = .root) {
         guard !searching, let launcher else { return }
-        leaveNotes()
+        leaveNotes(); tool = nil
         countShelf()
         FileActions.forgetIcons()
         searching = true
@@ -347,6 +362,9 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         refresh()
     }
 
+    /// Whatever is open.
+    func close() { closeSearch(); closeNotes(); closeTool() }
+
     // off one page and on to the other: the keyboard stays
     private func leaveSearch() {
         guard searching else { return }
@@ -364,21 +382,24 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     /// One step back: a new folder's name → the VS Code list → the home page → closed.
     func back() {
-        if editingNotes { openSearch(); return }
+        if editingNotes || tool != nil { openSearch(); return }
         guard searching, let l = launcher else { return }
         if l.list != .root { l.enter(l.list == .newFolder ? .code : .root); field.stringValue = ""; updateResults(reset: true); focusField() } else { closeSearch() }
     }
 
-    private func takeKeys(_ view: NSView) {
+    /// For the text field, the notes, or a page without either.
+    private func takeKeys(_ view: NSView?) {
         panel.acceptsKeys = true
         panel.level = frontLevel
         panel.makeKeyAndOrderFront(nil)
-        view.isHidden = false
-        (view === noteView ? noteScroll : view).isHidden = false
-        panel.makeFirstResponder(view)
-        let fades: NSView = view === noteView ? noteScroll : view
-        fades.alphaValue = 0
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.18; fades.animator().alphaValue = 1 }
+        if view == nil { panel.makeFirstResponder(nil) }
+        if let view {
+            let fades: NSView = view === noteView ? noteScroll : view
+            view.isHidden = false; fades.isHidden = false
+            panel.makeFirstResponder(view)
+            fades.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.18; fades.animator().alphaValue = 1 }
+        }
         if keyMonitor == nil { keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self?.pressed(e) == true ? nil : e } }
     }
 
@@ -394,8 +415,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         if dragging { return }
-        if searching { closeSearch() }
-        if editingNotes { closeNotes() }
+        close()
     }
 
     private func focusField() { panel.makeFirstResponder(field); field.currentEditor()?.moveToEndOfDocument(nil); (field.currentEditor() as? NSTextView)?.insertionPointColor = UI.nsBlue }
@@ -458,7 +478,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     // ------------------------------------------------------------------ keys
     private func pressed(_ e: NSEvent) -> Bool {
-        guard searching || editingNotes, e.window === panel else { return false }
+        guard isOpen, e.window === panel else { return false }
         let editor = panel.firstResponder as? NSTextView
         let flags = e.modifierFlags
         if flags.contains(.option) || flags.contains(.control) { return false }
@@ -466,6 +486,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         ctx.tiles = state.page == .home
         ctx.columns = Launcher.columns
         ctx.notes = editingNotes
+        ctx.tool = tool != nil
         ctx.typed = state.typed
         ctx.composing = editor?.hasMarkedText() ?? false
         ctx.textSelected = (editor?.selectedRange().length ?? 0) > 0
@@ -633,12 +654,28 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         return true
     }
 
+    // ------------------------------------------------------------------ other apps
+    /// The page of another app: chess.
+    func openTool(_ page: IslandState.Page) {
+        guard tool != page else { return }
+        leaveSearch(); leaveNotes()
+        tool = page
+        refresh()
+        takeKeys(nil)
+    }
+    func closeTool() {
+        guard tool != nil else { return }
+        tool = nil
+        giveKeysBack()
+        refresh()
+    }
+
     // ------------------------------------------------------------------ notes
     /// The notes page, on this sticky or on the one that was open last.
     func openNotes(_ id: String? = nil) {
         guard let notes else { return }
         if !editingNotes {
-            leaveSearch()
+            leaveSearch(); tool = nil
             editingNotes = true
             put(\.noteGone, false)
         } else { shut() }
@@ -730,10 +767,10 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     func fill(_ text: String) { field.stringValue = text; updateResults(reset: true); field.currentEditor()?.moveToEndOfDocument(nil) }
 
     // ------------------------------------------------------------------ for `Guardia --snapshot`
-    struct Preview { var search: String?; var list: Launcher.List = .root; var note: String?; var hover = false; var dropping = 0; var dragging = false; var selected: Int? }
+    struct Preview { var search: String?; var list: Launcher.List = .root; var note: String?; var hover = false; var dropping = 0; var dragging = false; var selected: Int?; var tool: IslandState.Page? }
     /// The island in some state, as an image, without taking the keyboard or touching the screen.
     func picture(_ p: Preview) -> NSBitmapImageRep? {
-        searching = p.search != nil; editingNotes = p.note != nil
+        searching = p.search != nil; editingNotes = p.note != nil; tool = p.tool
         hover = p.hover; dropping = p.dropping; dragging = p.dragging
         field.isHidden = p.search == nil; noteScroll.isHidden = p.note == nil
         if let q = p.search { launcher?.enter(p.list); field.stringValue = q; updateResults(reset: true); if let s = p.selected { state.selected = s; updateKeys() } }

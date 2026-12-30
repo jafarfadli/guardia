@@ -53,6 +53,7 @@ struct IslandRoot: View {
             }.frame(width: size.width, height: size.height).transition(IslandRoot.swap)
         case .home, .list: SearchPage(s: s, c: c).frame(width: IslandState.width).transition(IslandRoot.swap)
         case .notes: NotesPage(s: s, c: c).frame(width: size.width, height: size.height).transition(IslandRoot.swap)
+        case .chess: ChessPage(s: s, c: c).frame(width: size.width, height: size.height, alignment: .top).transition(IslandRoot.swap)
         }
     }
 }

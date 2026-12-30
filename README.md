@@ -37,12 +37,13 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
   - Yang dilewati: `Library`, file tersembunyi, `node_modules`, cache, dan folder hasil build di dalam project. Daftar namanya hanya ada di memori Mac ini.
   - macOS bertanya sekali untuk Desktop, Documents, dan Downloads. Folder yang ditolak tidak ikut dicari, dan daftar hasil memberi tahu.
   - Perintah yang bisa diketik langsung: `timer 10 masak`, `alarm 7.30 bangun`, `fokus 25`, `claude <nama project>`, `putar <judul lagu>`, atau tempel link playlist Spotify untuk menyimpannya sebagai favorit.
-- **Delapan ubin** untuk yang sering dipakai: *Catatan, Laci, Claude Code, VS Code, Timer, Alarm, Fokus, Spotify*. Pilih dengan klik atau tombol panah. Lagu dan timer yang sedang berjalan tampil di atasnya, lengkap dengan tombolnya.
+- **Delapan ubin** untuk yang sering dipakai: *Catatan, Laci, Claude Code, VS Code, Timer, Alarm, Fokus, Catur* (atau *Spotify*, kalau app caturnya tidak terpasang). Pilih dengan klik atau tombol panah. Lagu dan timer yang sedang berjalan tampil di atasnya, lengkap dengan tombolnya.
   - **Catatan:** semua sticky dalam satu daftar, untuk saat papannya tertutup jendela. ⌘N membuat yang baru.
   - **Laci:** tempat transit file. Seret file ke island, pindah ke desktop atau app lain, buka *Laci*, lalu seret keluar. Laci hanya mengingat letak file, tidak menyalinnya.
   - **VS Code** dan **Claude Code:** pilih folder di `~/Koding`. *Folder baru…* di daftar VS Code membuat foldernya sekalian.
+  - **Catur:** semua yang dulu ada di ikon menu bar app catur. *Nyalakan* menjalankannya, *Matikan catur* menutupnya dan mengembalikan memorinya. Di antaranya: nilai posisi dan langkah terbaik, *Petunjuk* (⌃⌥S), *Langkah berikutnya* (⌃⌥W), dan apa saja yang digambar di papan. Selama island terbuka, papan tidak dibaca. Untuk analisis, puzzle, dan review, bukan untuk main rated.
 - Yang jarang dipakai ditemukan dengan mengetik namanya: *Maestro*, *Maestra*, *Pasang ulang ikon app*, *Keluar dari Guardia*.
-- **Terlipat**, island menampilkan jam, ditambah lagu, timer, jumlah file di Laci, atau baterai (hanya saat tinggal 20% atau kurang). Arahkan kursor ke sana untuk mengatur lagu atau menghentikan timer.
+- **Terlipat**, island menampilkan jam, ditambah paling banyak dua hal yang sedang berjalan (timer, catur, lagu), jumlah file di Laci, atau baterai (hanya saat tinggal 20% atau kurang). Arahkan kursor ke sana untuk mengatur lagu atau menghentikan timer.
 - Kalau ada jendela yang menutupi tengah atas layar, island yang diam turun ke belakangnya. **Dorong kursor ke tepi atas tengah** untuk memunculkannya.
 
 **Papan catatan** (di wallpaper)
@@ -93,6 +94,7 @@ Main berdua (kalau keduanya sedang santai):
 ```sh
 open -g guardia://search          # buka island (guardia://search/laporan langsung mencari)
 open -g guardia://island/close    # tutup lagi (island/notes membuka catatan)
+open -g guardia://catur           # halaman catur (catur/nyala, catur/mati)
 open -g guardia://focus/25        # mode fokus 25 menit
 open -g guardia://stop            # hentikan timer dan mode fokus
 open -g guardia://pet/on          # nyalakan Maestro (pet/off untuk mematikan)
@@ -137,6 +139,7 @@ open -g guardia://status          # tulis keadaan app ke ~/.guardia/status.json
 
 - **Tidak** butuh Accessibility, Input Monitoring, atau Screen Recording. Reaksi mengetik Maestro cukup membaca "berapa detik sejak tombol terakhir ditekan"; laser dan elusan cukup membaca posisi kursor.
 - macOS akan bertanya sekali untuk tiap app yang dikendalikan island. Pilih **OK**:
+  - *Perekaman layar untuk Guardia*: saat catur pertama kali dinyalakan dari island, karena app yang dinyalakan Guardia memakai izin Guardia. Sesudah diizinkan, tekan *Mulai ulang* di halaman Catur.
   - *"Guardia ingin mengontrol Spotify"*: saat island pertama kali membaca lagu atau menekan play/pause.
   - *"Guardia ingin mengontrol Ghostty"*: saat pertama kali membuka Claude Code.
   - *"Guardia ingin mengontrol Google Chrome"*: saat pertama kali mode fokus melihat tab Chrome. Chrome hanya dibaca selama mode fokus dan saat Chrome ada di depan.

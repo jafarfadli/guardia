@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var board = BoardController(store: notes, room: wallpaper.room, grade: wallpaper.grade)
     lazy var photos = Photos()
     lazy var shelf = Shelf()
+    // the chess app, driven from the island
+    let chess = Chess()
     // what the wall shows, and what the cats notice
     let sessions = ClaudeSessions()
     let net = NetPing()
@@ -64,6 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Snapshot.fill(notes)
             island.notes = notes
             launcher.notes = notes
+            island.chess = chess
+            launcher.chess = chess
             launcher.switches = { [weak self] in self?.switches() ?? [] }
             // a drawer of its own, so the snapshot never touches the real Laci
             let sample = Shelf(file: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-laci.json"))
@@ -83,6 +87,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         board.openIsland = { [weak self] id in self?.island.openNotes(id) }
         board.photos = photos
         launcher.photos = photos
+        island.chess = chess
+        launcher.chess = chess
+        launcher.openChess = { [weak self] in self?.island.openTool(.chess) }
+        chess.onChange = { [weak self] old in
+            guard let self else { return }
+            let now = self.chess.now
+            // the tile and the rows only show whether it runs
+            if now.phase != old.phase { self.island.rowsChanged() } else { self.island.refresh() }
+            if now.phase == .failed(.ended), old.phase == .on, self.island.tool != .chess { self.island.showToast(icon: "chess", text: "Catur berhenti sendiri", seconds: 5) }
+        }
+        chess.app.begin()
         board.alarms = { [weak self] in self?.alarmRows() ?? [] }
         board.openAlarms = { [weak self] in self?.openSearch(list: .alarm) }
         board.onFull = { [weak self] in self?.island.showToast(icon: "note", text: IslandController.fullBoard, seconds: 3) }
@@ -228,7 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // guardia://focus/25 · guardia://stop · guardia://pet/off · guardia://maestra/on ·
     // guardia://pet/try/chase (claude, meal, groom, swat, plug, laser, nap) · guardia://kamar/malam ·
-    // guardia://catatan/baru (tutup, or a sticky's number)
+    // guardia://catatan/baru (tutup, or a sticky's number) · guardia://catur (nyala, mati)
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             let parts = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" })
@@ -260,10 +275,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .some(let id): board.write(id)
                 case nil: island.openNotes()
                 }
+            case "catur":
+                switch parts.dropFirst().first {
+                case "nyala": chess.app.start()
+                case "mati": chess.app.stop()
+                default: if chess.now.known { island.openTool(.chess) }
+                }
             case "island":
                 switch parts.dropFirst().first {
                 case "off": setIsland(false)
-                case "close": island.closeSearch(); island.closeNotes()
+                case "close": island.close()
                 case "notes": island.openNotes()
                 default: setIsland(true)
                 }
@@ -301,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         searchKey = nil
         searchKey = Hotkey(keyCode: kVK_Space, modifiers: taken ? controlKey : cmdKey, id: 1) { [weak self] in
             guard let self else { return }
-            if self.island.searching { self.island.closeSearch() } else if self.island.editingNotes { self.island.closeNotes() } else { self.openSearch() }
+            if self.island.isOpen { self.island.close() } else { self.openSearch() }
         }
         searchKeyName = taken ? "⌃Space" : "⌘Space"
         if taken || searchKey?.registered != true, !prefs.bool(forKey: "saidKeyTaken") {
@@ -333,12 +354,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 "household": household.debugState.merging(["mood": ["music": mood.music, "lowBattery": mood.lowBattery,
                                                                                       "hot": mood.hot, "claude": mood.claude]]) { a, _ in a },
                                 "wallpaper": wallpaper.debugState, "board": board.debugState,
-                                "island": ["running": island.running, "searching": island.searching, "notes": island.editingNotes, "resultsMs": island.lastResultsMs], "folders": folderIcons.debugState, "appIcons": iconWatch.debugState,
-                                "focus": focusGuard.on, "timer": focus.running, "alarms": alarms.list.count,
+                                "island": ["running": island.running, "searching": island.searching, "notes": island.editingNotes, "tool": island.tool.map { "\($0)" } ?? "", "resultsMs": island.lastResultsMs], "folders": folderIcons.debugState, "appIcons": iconWatch.debugState,
+                                "focus": focusGuard.on, "timer": focus.running, "chess": ["app": "\(chess.now.phase)", "phase": chess.now.state.phase.rawValue], "alarms": alarms.list.count,
                                 "hotkey": searchKey?.registered ?? false, "hotkeyName": searchKeyName, "search": files.debugState]
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: dir.appendingPathComponent("status.json")) }
     }
-    private func quit() { board.stopWriting(); island.closeNotes(); notes.flush(); NSApp.terminate(nil) }
+    private func quit() { board.stopWriting(); island.close(); notes.flush(); NSApp.terminate(nil) }
     func applicationWillTerminate(_ note: Notification) { notes.flush() }
 }
 

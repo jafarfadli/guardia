@@ -32,6 +32,8 @@ San Francisco. Field 20, page title 16, row and tile 13–13.5 semibold, second 
 - Open island 640 wide, corner 28 (continuous), 8 below the top edge. Folded 28 high, 4 below it; the strip above it still counts as the island, so a pointer pushed against the top edge hits it.
 - Field 60 high, row 50, icon 32, bottom line 42, tile 78, at most seven rows before the list scrolls.
 - Gaps of 8 between tiles, 12 at the sides.
+- Pages of other apps: heading 58, first card 74, buttons 44, rows 54, corner 16. A row is `fill`, what can be pressed on it is lighter; a switch flips from its whole row.
+- The first card says what matters now and has the one button that helps. While the app can't work, that card is the whole page. The button that leads on is white with black words; there is at most one on a page.
 
 ## Movement
 

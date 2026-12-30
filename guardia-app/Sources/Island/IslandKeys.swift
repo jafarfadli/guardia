@@ -18,6 +18,7 @@ enum IslandKeys {
         var typed = false                 // something is typed
         var composing = false             // an input method is in the middle of a word
         var notes = false                 // the notes page: a text editor
+        var tool = false                  // the page of another app: buttons, no text and no rows
     }
 
     static let `return`: UInt16 = 36, enter: UInt16 = 76, esc: UInt16 = 53, left: UInt16 = 123, right: UInt16 = 124, down: UInt16 = 125, up: UInt16 = 126, tab: UInt16 = 48
@@ -25,6 +26,7 @@ enum IslandKeys {
     static func action(key: UInt16, chars: String, command: Bool, shift: Bool = false, control: Bool = false, _ c: Context) -> Action? {
         if c.composing { return nil }
         if key == esc { return .back }
+        if c.tool { return nil }
         if command {
             switch chars.lowercased() {
             case "a": return .edit(.selectAll)

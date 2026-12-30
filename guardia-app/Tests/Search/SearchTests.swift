@@ -123,6 +123,8 @@ func keyTests() {
     equal(act(K.return, "\r", false, K.Context(notes: true)), nil, "↵ in the notes is a new line")
     equal(act(K.esc, "", false, K.Context(notes: true)), .back, "Esc leaves the notes")
     equal(act(45, "n", true, K.Context(notes: true)), .newNote, "⌘N in the notes: a new one")
+    equal(act(K.esc, "", false, K.Context(tool: true)), .back, "Esc leaves the page of another app")
+    equal(act(K.return, "\r", false, K.Context(tool: true)), nil, "↵ there belongs to the button that has the focus")
     equal(K.moved(0, by: -1, count: 5), 0, "stops at the top")
     equal(K.moved(4, by: 1, count: 5), 4, "stops at the end")
     equal(K.moved(6, by: 4, count: 8), 6, "no tile below")
