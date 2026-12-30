@@ -20,6 +20,16 @@ func transcriptTests() {
     var other = state { $0["seconds"] = 3.0 }; other.follow(s)
     check(other.seconds()! < 5, "another recording does")
 
+    // a language that is picked is what everything gets translated into, English too
+    func orders(_ to: String, _ s: TranscriptState) -> [String] { TranscriptText.translate(to: to, s).map { "\($0.what)=\($0.value)" } }
+    equal(orders("indonesian", idle { $0["translateAll"] = false }), ["translateAll=true", "translate=indonesian"], "picked again, it also takes English")
+    equal(orders("english", idle { $0["translate"] = "off"; $0["translateAll"] = false }), ["translateAll=true", "translate=english"], "from off")
+    equal(orders("english", idle()), ["translate=english"], "nothing more to turn on")
+    equal(orders("off", idle { $0["translateAll"] = false }), ["translate=off"], "off is only off")
+    equal(TranscriptText.translation(idle()), "Indonesia", "everything into it")
+    equal(TranscriptText.translation(idle { $0["translateAll"] = false }), "Indonesia, sebagian", "English stays as it is, and the row says so")
+    equal(TranscriptText.translation(idle { $0["translate"] = "off"; $0["translateAll"] = false }), "Mati", "off")
+
     // below the clock
     equal(TranscriptText.below(s), "“Halo semuanya”", "what is said")
     equal(TranscriptText.below(state { $0["said"] = "kita pindah ke hari Kamis ya" }) { $0.count <= 18 }, "“…hari Kamis ya”", "the newest words, whole ones")

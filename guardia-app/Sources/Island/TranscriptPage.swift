@@ -71,7 +71,7 @@ struct TranscriptPage: View {
             HStack(spacing: 8) {
                 MenuRow(title: "Dengarkan", value: TranscriptText.source(st), menu: sources)
                 MenuRow(title: "Bahasa", value: TranscriptText.languages[st.language] ?? st.language, menu: languages)
-                MenuRow(title: "Terjemahkan ke", value: TranscriptText.translations[st.translate] ?? st.translate, menu: translations)
+                MenuRow(title: "Terjemahkan ke", value: TranscriptText.translation(st), menu: translations)
             }
             HStack(spacing: 8) {
                 ActionTile(symbol: "bookmark.fill", title: "Tandai momen ini", keys: "⌃⌥B", enabled: s.recording != nil, help: "Momen yang ditandai mudah dicari lagi nanti") { send("mark") }
@@ -100,7 +100,7 @@ struct TranscriptPage: View {
     }
     private func translations() -> NSMenu {
         let m = NSMenu()
-        for t in ["english", "indonesian", "off"] { m.addItem(MenuItem(TranscriptText.translations[t]!, on: st.translate == t) { send("translate", t) }) }
+        for t in ["english", "indonesian", "off"] { m.addItem(MenuItem(TranscriptText.translations[t]!, on: st.translate == t) { for o in TranscriptText.translate(to: t, st) { send(o.what, o.value) } }) }
         if st.translate != "off" {
             m.addItem(.separator())
             m.addItem(MenuItem("Bahasa Indonesia dan Inggris juga", on: st.translateAll) { send("translateAll", !st.translateAll) })

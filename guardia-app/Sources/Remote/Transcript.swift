@@ -50,6 +50,16 @@ enum TranscriptText {
     static let languages = ["automatic": "Otomatis", "indonesian": "Hanya Indonesia", "english": "Hanya Inggris", "korean": "Hanya Korea"]
     static let translations = ["english": "Inggris", "indonesian": "Indonesia", "off": "Mati"]
 
+    /// What to tell the app when a language is picked. By itself it leaves out English and Indonesian, as
+    /// languages one knows, so an English video stayed without a translation: picking one takes them along.
+    static func translate(to: String, _ s: TranscriptState) -> [(what: String, value: Any)] {
+        (to == "off" || s.translateAll ? [] : [("translateAll", true)]) + [("translate", to)]
+    }
+    /// The value in the row; "sebagian": English and Indonesian stay as they are.
+    static func translation(_ s: TranscriptState) -> String {
+        (translations[s.translate] ?? s.translate) + (s.translate == "off" || s.translateAll ? "" : ", sebagian")
+    }
+
     static func source(_ s: TranscriptState) -> String { s.appName ?? s.app ?? "Semua suara" }
 
     /// The words at the top right, and the colour of the dot before them.
