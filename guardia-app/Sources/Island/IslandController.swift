@@ -25,6 +25,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var timer: FocusTimer?
     var launcher: Launcher?
     var chess: Chess?
+    var transcript: Transcript?
     var nowPlaying: NowPlaying.Track? { didSet { refresh() } }
     var power = Power.read() { didSet { if power != oldValue { refresh() } } }
     var focusOn = false { didSet { if focusOn != oldValue { refresh() } } }
@@ -197,6 +198,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         if searching { return launcher?.list == .root && !state.typed ? .home : .list }
         if ringing != nil { return .ring }
         if toastUntil != nil, toastOpens { return .toast }
+        if hover, recording != nil { return .recording }
         if hover, timer?.running == true { return .timer }
         if hover || peek, nowPlaying != nil { return .music }
         return .status
@@ -204,26 +206,26 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private static let hhmm: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH.mm"; return f }()
 
-    /// The folded island: what is going on, the time, and a word about the first of them.
+    private var recording: IslandState.Recording? {
+        guard let s = transcript?.now.state, let t = s.seconds() else { return nil }
+        return .init(clock: Launcher.clock(t.rounded(.down)), source: TranscriptText.source(s), lacks: s.lacks)
+    }
+
+    /// The folded island: what is going on, and the time.
     private func pill() -> [IslandState.Part] {
         if toastUntil != nil, !toastOpens { return [.symbol(state.toast.symbol, state.toast.tint), .text(state.toast.text, .text, max: 330)] }
         let time = IslandState.Part.text(IslandController.hhmm.string(from: Date()), .text, max: 60)
-        // the two that matter most: the first with its word, the second only shows its face
-        var faces: [IslandState.Part] = [], words: [IslandState.Part?] = []
-        let counting = timer?.running == true
-        if let t = timer, counting { faces.append(.symbol(t.kind == .focus ? "moon.fill" : "timer", .orange)); words.append(.text(Launcher.clock(t.remaining), .orange, max: 80)) }
+        // the two that matter most, one on each side of the time; of a second song only its cover
+        var going: [[IslandState.Part]] = []
+        if let r = recording { going.append([.dot(r.lacks ? .orange : .red), .text(r.clock, r.lacks ? .orange : .red, max: 80)]) }
+        if let t = timer, t.running { going.append([.symbol(t.kind == .focus ? "moon.fill" : "timer", .orange), .text(Launcher.clock(t.remaining), .orange, max: 80)]) }
         if let c = chess?.now, c.phase == .on {
-            let p = ChessText.pill(c.state)
-            faces.append(.symbol("checkerboard.rectangle", p.tint)); words.append(p.word.map { .text($0, .text, max: 60) })
+            going.append([.symbol("checkerboard.rectangle", ChessText.status(c.state).1)] + (ChessText.score(c.state).map { [.text($0, .text, max: 60)] } ?? []))
         }
-        if let t = nowPlaying { faces.append(.cover(t.cover)); words.append(.text(t.title, .soft, max: 170)) }
-        var out: [IslandState.Part] = [time]
-        if let first = faces.first {
-            let alone = faces.count == 1
-            if !alone || !counting { out.insert(alone ? first : faces[1], at: 0) }
-            if !alone || counting { out.append(first) }
-            if let w = words[0] { out.append(w) }
-        }
+        var out: [IslandState.Part]
+        if let s = nowPlaying, going.count < 2 {
+            out = going.isEmpty ? [.cover(s.cover), time, .text(s.title, .soft, max: 170)] : going[0] + [time, .cover(s.cover)]
+        } else { out = (going.first ?? []) + [time] + (going.count > 1 ? going[1] : []) }
         if focusOn, timer?.running != true { out.append(.symbol("moon.fill", .green)) }
         if state.inShelf > 0 { out += [.symbol("tray.full.fill", .soft), .text("\(state.inShelf)", .text, max: 30)] }
         if power.percent <= 20 && !power.onAC { out += [.symbol("battery.25percent", .red), .text("\(power.percent)%", .red, max: 40)] }
@@ -241,6 +243,8 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         put(\.dropping, dropping > 0 ? dropping : state.dropping)
         put(\.focusOn, focusOn)
         put(\.chess, chess?.now ?? .init())
+        put(\.transcript, transcript?.now ?? .init())
+        put(\.recording, recording)
         put(\.song, nowPlaying.map { .init(title: $0.title, artist: $0.artist, playing: $0.playing, duration: $0.duration, cover: $0.cover) })
         put(\.countdown, timer.flatMap { t in t.running ? .init(clock: Launcher.clock(t.remaining), name: t.name, part: (1 - max(0, t.remaining) / max(1, t.total)), focus: t.kind == .focus) : nil })
         if let r = ringing { put(\.ringing, .init(title: r.title, subtitle: r.subtitle, action: r.action?.label.capitalizedFirst)) }
@@ -265,6 +269,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             if animated { withAnimation(UI.morph, apply) } else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t, apply) }
         }
         chess?.hold = next.open
+        transcript?.hold = next == .transcript
         updateLevel()
     }
 
@@ -314,7 +319,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     // ------------------------------------------------------------------ toasts, songs, ringing
     func showToast(icon: String, text: String, seconds: Double = 3.2, expand: Bool = false) {
         let looks: [String: (String, Tint)] = ["plug": ("bolt.fill", .green), "low": ("battery.25percent", .red), "bell": ("bell.fill", .orange), "cat": ("cat.fill", .text),
-                                               "tray": ("tray.full.fill", .text), "note": ("note.text", .text), "copy": ("doc.on.doc.fill", .text), "key": ("keyboard.fill", .text), "chess": ("checkerboard.rectangle", .orange)]
+                                               "tray": ("tray.full.fill", .text), "note": ("note.text", .text), "copy": ("doc.on.doc.fill", .text), "key": ("keyboard.fill", .text), "chess": ("checkerboard.rectangle", .orange), "transcript": ("captions.bubble.fill", .orange)]
         let look = looks[icon] ?? ("sparkle", .text)
         state.toast = (look.0, look.1, text)
         toastOpens = expand
@@ -655,7 +660,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     // ------------------------------------------------------------------ other apps
-    /// The page of another app: chess.
+    /// The page of another app: chess, the transcript.
     func openTool(_ page: IslandState.Page) {
         guard tool != page else { return }
         leaveSearch(); leaveNotes()

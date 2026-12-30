@@ -1,6 +1,6 @@
 # Handoff — Guardia desktop
 
-Read this first if you are picking up the work in a new session. Last updated: 2026-12-30. **A rework in five stages is under way** ([design](superpowers/specs/2026-12-30-guardia-rework-design.md), approved by the user). Done: 1, the black island with search; 2, the 2D room with sticky notes; 3, chess from the island. Next: 4, the transcript. How it was before (the 3D room) is in [HISTORY.md](HISTORY.md) and under the git tag `kamar-3d`.
+Read this first if you are picking up the work in a new session. Last updated: 2026-12-30. **A rework in five stages is under way** ([design](superpowers/specs/2026-12-30-guardia-rework-design.md), approved by the user). Done: 1, the black island with search; 2, the 2D room with sticky notes; 3, chess from the island; 4, the transcript from the island (its app has to be built on the Mac mini once more, see below). Next: 5, tidying up. How it was before (the 3D room) is in [HISTORY.md](HISTORY.md) and under the git tag `kamar-3d`.
 
 ## What the user wants
 
@@ -19,7 +19,7 @@ Machine: MacBook Air M1, **no notch**, 8 GB RAM, macOS 26.3, normally Dark mode.
 | The board | `guardia-app/Sources/Board/` | Stickies, written on the desktop itself; files in `~/.guardia/notes` |
 | Maestro and Maestra | `pet/` → `scripts/render-assets.mjs` → `Resources/{pet,maestra}`; `Pet.swift`, `Household.swift`, `Balloon.swift` | On the room's floor, behind windows |
 | Island | `Sources/Island/` (SwiftUI in a non-activating panel), `Sources/Search/` (the index), `Launcher.swift`, `Projects.swift`, `Alarms.swift`, `FocusGuard.swift` | ⌘Space: search, eight tiles, lists, Catatan |
-| Other apps | `Sources/Remote/`, `Island/ChessPage.swift` | Chess, started and driven over a local socket |
+| Other apps | `Sources/Remote/`, `Island/ChessPage.swift`, `Island/TranscriptPage.swift` | Chess and the transcript, started and driven over a local socket |
 | Icons | `icons/`, `scripts/app-icons.sh`, `AppIcons.swift`, `FolderIcons.swift` | The folder drawing is the only thing that still opens a web view, for a moment |
 | JankyBorders | `dotfiles/borders/bordersrc` | Goes in stage 5 |
 | Themes | `dotfiles/vscode/guardia-theme` and `dotfiles/ghostty` (Guardia Hitam), `dotfiles/spicetify`, `dotfiles/chrome` | The last two go back to the originals in stage 5 |
@@ -35,7 +35,7 @@ Everything is coloured from **`design/tokens.json`** by `node scripts/build-them
 - **⌘Space.** An app's hot key loses silently to macOS's own, so `Hotkey.takenBySystem` asks `CopySymbolicHotKeys` first. `scripts/spotlight-key.sh` edits entry 64 of `com.apple.symbolichotkeys` and applies it live with `activateSettings -u`; the old entry is kept in `~/.guardia/backup/spotlight-key.plist`. `guardia://keys` makes a running Guardia look again.
 - **The island.** One `@Observable IslandState`; `IslandController.refresh()` writes only what changed. The panel shows a crop of a stage of fixed size, so it can grow at once and shrink 0.6 s later without the content moving. The text field and the notes' text view are AppKit's and lie over the SwiftUI view at fixed places. Keys go through `IslandKeys.action` (pure, tested); there is no main menu, so ⌘A ⌘C ⌘V ⌘X ⌘Z are passed on by hand.
 - **Dragging out.** The session starts from the host view with a source the controller keeps (`IslandDrag`), because the row is gone once the island folds. Losing the keyboard is ignored while dragging. Dropped on nothing, the list comes back.
-- Tile *Alarm* holds the place meant for *Transkrip* (stage 4); *Spotify* makes room for *Catur* where the chess app is registered.
+- Tiles *Alarm* and *Spotify* make room for *Transkrip* and *Catur* where those apps are registered; alarms are then the last row of *Timer & alarm*.
 - **A snapshot must own everything it can write.** On 2026-12-30 `--snapshot` emptied the user's real `notes.txt` (54 bytes, not recoverable): closing the made-up notes page saved it. It now gets a `Notes(file:)` and a `Shelf(file:)` of its own, and emptying the notes keeps the last text in `~/.guardia/notes-sebelumnya.txt`. Give any new store a file of its own there too.
 - Measured 2026-12-30 with VS Code in full screen, over 50 s: Guardia 0.5% of a core and 28 MB, WebKit 1.7% and 332 MB, borders 0.3% and 189 MB. Before the change (another moment, so only roughly comparable): 1.3% and 26 MB, 1.6% and 331 MB, 0.1% and 171 MB.
 - `guardia://island/close` and `guardia://island/notes` open and close pages for a screenshot; close what you opened, the user may be typing.
@@ -77,6 +77,14 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 - Not tried by the agent: a real board, because the user's own copy was running and two processes must never capture the screen at once; the macOS question, which only the user can answer; clicks and Esc on the page.
 - `test.sh` has a third program, *Remote*; it plays the other app itself (`Remote --serve`), in the ways it can go wrong.
 
+## The rework, stage 4: the transcript from the island (2026-12-30)
+- The other side is `Remote.swift` in the transcript app's own repository, with its own tests. Same rules as chess; `Remote<State>` and `RemoteCard` hold what both have in common, `TranscriptText` the sentences.
+- **Started with `open`, not as a child**: a child would record with Guardia's permissions. Its entry says `detached`, so a process that ends well is no sign of anything; after a stop a restart waits 0.3 s, or `open` finds the old one.
+- **What is said is told only while its page is open** (`hold`), is never written to `status.json` or a log, and the clock runs in Guardia from the moment the app gives, so recording costs no messages.
+- The folded island: two things at most, in the order recording, timer, chess, song; the first left of the time, the second right of it, as in the approved picture. A song beside something else shows only its cover. With the pointer on it a recording comes first, then the timer, then the song.
+- **Still to do by the owner, in this order:** the transcript app's repository pushed (private), `git pull` and `scripts/build-app.sh` on the Mac mini (certificate and key are only there), then `./install.sh` here. Until then the tile stays *Alarm*, because the installed version doesn't register.
+- Tried with the real app compiled here (sound from files, a home of its own, no Mac mini): start, switches, record, mark, stop, end. SwiftPM of these Command Line Tools is broken; LTCore, the app and the tests were compiled with `swiftc`, two spots changed for the older SDK. On this Mac 111 tests pass; `macOSHearsThreeLanguages` failed here before the change too and one test is too much for this compiler.
+
 ## Tools and gotchas
 
 - Reinstall Guardia while the user is on an ordinary desktop if you can (see the full-screen Space note in round 12).
@@ -91,7 +99,7 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 
 ## Next steps
 
-1. Stage 4, the transcript ([design](superpowers/specs/2026-12-30-guardia-rework-design.md)), with a plan of its own: the page beside *Catur*, `RemoteApp` for the line.
+1. The transcript app built on the Mac mini and installed here, then one real recording from the island.
 2. Stage 5, tidying up: JankyBorders, the Spotify and Chrome themes, install and uninstall.
 3. Before anything is pushed: the repository is public, and the design and history name two private repositories.
 4. Open from before: whether the Claude session file format changes; more sites for focus mode (`FocusGuard.sites`).

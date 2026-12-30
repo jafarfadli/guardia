@@ -39,6 +39,7 @@ struct IslandRoot: View {
         case .status: Pill(parts: s.pill).transition(IslandRoot.swap)
         case .music: MusicPage(s: s, c: c).frame(width: size.width, height: size.height).transition(IslandRoot.swap)
         case .timer: TimerPage(s: s, c: c).frame(width: size.width, height: size.height).transition(IslandRoot.swap)
+        case .recording: RecordingPage(s: s, c: c).frame(width: size.width, height: size.height).transition(IslandRoot.swap)
         case .toast:
             HStack(spacing: 11) {
                 Image(systemName: s.toast.symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(s.toast.tint.color)
@@ -54,6 +55,7 @@ struct IslandRoot: View {
         case .home, .list: SearchPage(s: s, c: c).frame(width: IslandState.width).transition(IslandRoot.swap)
         case .notes: NotesPage(s: s, c: c).frame(width: size.width, height: size.height).transition(IslandRoot.swap)
         case .chess: ChessPage(s: s, c: c).frame(width: size.width, height: size.height, alignment: .top).transition(IslandRoot.swap)
+        case .transcript: TranscriptPage(s: s, c: c).frame(width: size.width, height: size.height, alignment: .top).transition(IslandRoot.swap)
         }
     }
 }
@@ -66,6 +68,7 @@ struct Pill: View {
                 switch p {
                 case .cover(let img): Cover(image: img, size: 18)
                 case let .symbol(name, tint): Image(systemName: name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(tint.color).frame(width: 16)
+                case .dot(let tint): Circle().fill(tint.color).frame(width: 9, height: 9)
                 case let .text(t, tint, _):
                     Text(t).font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(tint.color).lineLimit(1).frame(width: p.width, alignment: .leading)
                 }

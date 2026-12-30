@@ -85,10 +85,11 @@ final class IslandDrag: NSObject, NSDraggingSource {
 /// A menu row that runs a closure.
 final class MenuItem: NSMenuItem {
     private let act: () -> Void
-    init(_ title: String, icon: NSImage? = nil, key: String = "", _ act: @escaping () -> Void) {
+    init(_ title: String, on: Bool = false, icon: NSImage? = nil, key: String = "", _ act: @escaping () -> Void) {
         self.act = act
         super.init(title: title, action: #selector(fire), keyEquivalent: key)
         target = self
+        state = on ? .on : .off
         if let icon { let i = icon.copy() as! NSImage; i.size = NSSize(width: 18, height: 18); image = i }
     }
     required init(coder: NSCoder) { fatalError("not from a nib") }

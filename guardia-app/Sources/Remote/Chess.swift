@@ -1,34 +1,15 @@
 import Foundation
 
-// The chess app, what it tells, and what the island says about it. It sends data, not sentences; the
+// The chess app: what it tells, and what the island says about it. It sends data, not sentences; the
 // one exception is why a move is best, in English and in a handful of forms, which is translated here.
-final class Chess {
-    struct Now: Equatable {
-        var phase = RemoteApp.Phase.missing, state = ChessState()
-        /// Installed here: without that the island doesn't mention chess at all.
-        var known: Bool { phase != .missing }
-        /// There is something to switch off.
-        var runs: Bool { phase == .on || phase == .failed(.silent) || phase == .failed(.late) }
-        /// Everything it needs is there, so its settings make sense.
-        var works: Bool { phase == .on && state.permission && !state.themes.isEmpty && state.phase != .engine }
-    }
-    let app = RemoteApp(name: "catur")
-    var now = Now() { didSet { if now != oldValue { onChange?(oldValue) } } }
-    /// Called with what it was before.
-    var onChange: ((Now) -> Void)?
-    /// While the island is open it may cover the board, so that isn't read.
-    var hold = false { didSet { if hold != oldValue { app.send("hold", hold) } } }
+typealias Chess = Remote<ChessState>
 
-    init() {
-        app.onMessage = { [unowned self] m in now.state = ChessState(m) }
-        app.onChange = { [unowned self] in
-            now = Now(phase: app.phase, state: app.phase == .on ? now.state : ChessState())
-            if app.phase == .on, hold { app.send("hold", true) }
-        }
-    }
+extension Remote.Now where State == ChessState {
+    /// Everything it needs is there, so its settings make sense.
+    var works: Bool { phase == .on && state.permission && !state.themes.isEmpty && state.phase != .engine }
 }
 
-struct ChessState: Equatable {
+struct ChessState: RemoteState {
     enum Phase: String { case off, looking, reading, unreadable, ready, permission, stuck, engine }
     struct Move: Equatable { var piece = "pawn", to = "", takes: String?, castle: String?, promotes: String?, check = false, mate = false }
     struct Hint: Equatable { var step = 0, piece: String?, square: String? }
@@ -119,63 +100,31 @@ enum ChessText {
         }
     }
 
-    /// The folded island: the board in the colour of how it goes, and the score.
-    static func pill(_ s: ChessState) -> (tint: Tint, word: String?) {
-        let tint = status(s).1
-        return (tint == .green ? .text : tint, s.phase == .ready ? s.score.map(score) : nil)
-    }
+    /// The folded island shows the score beside the board, whose colour says how it goes.
+    static func score(_ s: ChessState) -> String? { s.phase == .ready ? s.score.map(score) : nil }
 
     /// The card: what matters most now, in one line and a half, and the button that helps.
-    struct Card: Equatable {
-        enum Button: Equatable { case start, retry, restart, permission, turn, window, addTheme, live, none
-            var label: String {
-                switch self {
-                case .start: return "Nyalakan"
-                case .retry: return "Coba lagi"
-                case .restart: return "Mulai ulang"
-                case .permission: return "Buka Setelan"
-                case .turn: return "Ganti giliran"
-                case .window: return "Buka jendela"
-                case .addTheme: return "Tambah tema"
-                case .live: return "Baca papan"
-                case .none: return ""
-                }
-            }
-        }
-        var big = "", title = "", sub = "", button = Button.none, busy = false
-    }
-
-    static func card(_ phase: RemoteApp.Phase, _ s: ChessState) -> Card {
-        switch phase {
-        case .missing, .off: return Card(title: "Catur belum menyala", sub: "Untuk analisis, puzzle, dan review. Bukan untuk main rated.", button: .start)
-        case .starting: return Card(title: "Menyalakan catur…", sub: "Beberapa detik", busy: true)
-        case .stopping: return Card(title: "Mematikan catur…", busy: true)
-        case .failed(.silent): return Card(title: "Catur tidak menjawab", sub: "Mungkin sedang macet", button: .restart)
-        case .failed(.elsewhere): return Card(title: "Catur sudah menyala di luar Guardia", sub: "Matikan dulu dari ikon kuda di menu bar", button: .retry)
-        case .failed(.late): return Card(title: "Catur terlalu lama menyala", sub: "Catatannya di ~/Library/Logs/Guardia", button: .restart)
-        case .failed(.ended): return Card(title: "Catur berhenti sendiri", sub: "Catatannya di ~/Library/Logs/Guardia", button: .retry)
-        case .failed(.gone): return Card(title: "Catur tidak ditemukan", sub: "Foldernya sepertinya pindah. Nyalakan sekali dari Terminal", button: .retry)
-        case .on: break
-        }
-        if !s.permission { return Card(title: "Belum boleh melihat layar", sub: "Izinkan Guardia merekam layar, lalu mulai ulang", button: .permission) }
-        if s.phase == .engine { return Card(title: "Stockfish bermasalah", sub: "Keterangannya ada di jendela", button: .window) }
-        if s.phase == .stuck { return Card(title: "Rekaman layar macet", sub: "Tutup app lain yang merekam layar, lalu mulai ulang", button: .restart) }
-        if s.themes.isEmpty { return Card(title: "Belum ada tema papan", sub: "Buka posisi awal di situs caturmu, lalu tambahkan", button: .addTheme) }
+    static func card(_ phase: RemoteApp.Phase, _ s: ChessState) -> RemoteCard {
+        if let c = RemoteCard.waiting(phase, "Catur", off: "Untuk analisis, puzzle, dan review. Bukan untuk main rated.", outside: "Matikan dulu dari ikon kuda di menu bar", gone: "Foldernya sepertinya pindah. Nyalakan sekali dari Terminal") { return c }
+        if !s.permission { return RemoteCard(title: "Belum boleh melihat layar", sub: "Izinkan Guardia merekam layar, lalu mulai ulang", button: .permission) }
+        if s.phase == .engine { return RemoteCard(title: "Stockfish bermasalah", sub: "Keterangannya ada di jendela", button: .window) }
+        if s.phase == .stuck { return RemoteCard(title: "Rekaman layar macet", sub: "Tutup app lain yang merekam layar, lalu mulai ulang", button: .restart) }
+        if s.themes.isEmpty { return RemoteCard(title: "Belum ada tema papan", sub: "Buka posisi awal di situs caturmu, lalu tambahkan", button: .addTheme) }
         switch s.phase {
-        case .off: return Card(title: "Tidak membaca papan", sub: "Nyalakan lagi kapan saja, juga dengan ⌃⌥Z", button: .live)
-        case .looking, .permission: return Card(title: "Mencari papan di layar", sub: "Buka papan 2D di layar ini", busy: true)
-        case .reading: return Card(title: "Membaca posisinya…", busy: true)
-        case .unreadable: return Card(title: "Posisi tidak terbaca", sub: "Betulkan petaknya di jendela", button: .window)
+        case .off: return RemoteCard(title: "Tidak membaca papan", sub: "Nyalakan lagi kapan saja, juga dengan ⌃⌥Z", button: .live)
+        case .looking, .permission: return RemoteCard(title: "Mencari papan di layar", sub: "Buka papan 2D di layar ini", busy: true)
+        case .reading: return RemoteCard(title: "Membaca posisinya…", busy: true)
+        case .unreadable: return RemoteCard(title: "Posisi tidak terbaca", sub: "Betulkan petaknya di jendela", button: .window)
         default: break
         }
         let turn = side(s.side)
-        if s.over == "checkmate" { return Card(title: "Skak mat", sub: "Permainan selesai") }
-        if !s.over.isEmpty { return Card(title: "Permainan selesai", sub: turn) }
+        if s.over == "checkmate" { return RemoteCard(title: "Skak mat", sub: "Permainan selesai") }
+        if !s.over.isEmpty { return RemoteCard(title: "Permainan selesai", sub: turn) }
         if let h = s.hint {
-            if h.step > 0, let q = h.piece, let at = h.square { return Card(big: "?", title: "Gerakkan \(p(q)) di \(at)", sub: "Petunjuk lagi untuk langkahnya · \(turn)", button: .turn) }
-            return Card(big: "?", title: "Cari langkahnya dulu", sub: "Petunjuk pertama: bidaknya · \(turn)", button: .turn)
+            if h.step > 0, let q = h.piece, let at = h.square { return RemoteCard(big: "?", title: "Gerakkan \(p(q)) di \(at)", sub: "Petunjuk lagi untuk langkahnya · \(turn)", button: .turn) }
+            return RemoteCard(big: "?", title: "Cari langkahnya dulu", sub: "Petunjuk pertama: bidaknya · \(turn)", button: .turn)
         }
-        guard let b = s.best else { return Card(big: "…", title: "Menghitung", sub: turn, button: .turn) }
-        return Card(big: s.score.map(score) ?? "", title: move(b), sub: [b.mate ? "" : reason(s.reason), turn].filter { !$0.isEmpty }.joined(separator: " · "), button: .turn)
+        guard let b = s.best else { return RemoteCard(big: "…", title: "Menghitung", sub: turn, button: .turn) }
+        return RemoteCard(big: s.score.map(score) ?? "", title: move(b), sub: [b.mate ? "" : reason(s.reason), turn].filter { !$0.isEmpty }.joined(separator: " · "), button: .turn)
     }
 }

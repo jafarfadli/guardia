@@ -92,6 +92,7 @@ enum Snapshot {
         isl.showToast(icon: "plug", text: "Ngecas · 82%"); shot("status-toast")
         isl.endToast()
         chess(delegate, shot)
+        transcript(delegate, shot)
         let only = ProcessInfo.processInfo.environment["GUARDIA_SNAPSHOT"]
         if only == "island" { exit(0) }
         rooms(delegate, out)
@@ -151,6 +152,33 @@ enum Snapshot {
         delegate.focus.start(minutes: 25); shot("chess-pill-timer", .init()); delegate.focus.stop()
         delegate.island.nowPlaying = song
         c.now = .init()
+    }
+
+    /// The transcript, the same way.
+    private static func transcript(_ delegate: AppDelegate, _ shot: (String, IslandController.Preview) -> Void) {
+        let t = delegate.transcript
+        func state(_ change: (inout [String: Any]) -> Void = { _ in }) -> TranscriptState {
+            var m: [String: Any] = ["recording": false, "online": true, "helps": true, "microphone": true, "captions": true, "app": "com.hnc.Discord", "appName": "Discord",
+                                    "language": "automatic", "translate": "indonesian", "translateAll": false, "last": true]
+            change(&m)
+            return TranscriptState(m)
+        }
+        let live: (inout [String: Any]) -> Void = { $0["recording"] = true; $0["seconds"] = 724.2; $0["said"] = "…yang kemarin itu belum selesai, jadi demonya kita pindah ke hari Kamis ya, sekalian sama revisi yang diminta klien" }
+        func page(_ name: String, _ phase: RemoteApp.Phase, _ state: TranscriptState = .init()) { t.now = .init(phase: phase, state: state); shot("transcript-" + name, .init(tool: .transcript)) }
+        page("off", .off); page("failed", .failed(.ended))
+        page("idle", .on, state()); page("live", .on, state(live)); page("work", .on, state { $0["work"] = ["kind": "text", "progress": 0.45] })
+        page("away", .on, state { $0["online"] = false; $0["trouble"] = "away"; $0["app"] = nil; $0["appName"] = nil; $0["translate"] = "off" })
+        page("live-away", .on, state { live(&$0); $0["online"] = false; $0["helps"] = false })
+        page("sound", .on, state { $0["trouble"] = "sound" }); page("microphone", .on, state { $0["trouble"] = "microphone" }); page("key", .on, state { $0["trouble"] = "key"; $0["online"] = false })
+        t.now = .init(phase: .on, state: state(live))
+        shot("transcript-pill", .init()); shot("transcript-hover", .init(hover: true)); shot("transcript-search", .init(search: "rekam"))
+        let isl = delegate.island, song = isl.nowPlaying
+        isl.nowPlaying = NowPlaying.Track(source: "Spotify", id: "x", title: "Sampai Jadi Debu", artist: "Banda Neira", playing: true, duration: 236, position: 81, stamp: Date())
+        shot("transcript-pill-music", .init()); shot("transcript-home", .init(search: ""))
+        delegate.focus.start(minutes: 25); shot("transcript-pill-timer", .init()); shot("transcript-home-timer", .init(search: "")); delegate.focus.stop()
+        isl.nowPlaying = song
+        shot("transcript-timers", .init(search: "", list: .timer))
+        t.now = .init()
     }
 
     private static func save(_ img: CGImage?, _ url: URL) {

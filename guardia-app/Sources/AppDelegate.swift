@@ -21,8 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var board = BoardController(store: notes, room: wallpaper.room, grade: wallpaper.grade)
     lazy var photos = Photos()
     lazy var shelf = Shelf()
-    // the chess app, driven from the island
-    let chess = Chess()
+    // two other apps, driven from the island
+    let chess = Chess("catur"), transcript = Transcript("transkrip")
     // what the wall shows, and what the cats notice
     let sessions = ClaudeSessions()
     let net = NetPing()
@@ -68,6 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             launcher.notes = notes
             island.chess = chess
             launcher.chess = chess
+            island.transcript = transcript
+            launcher.transcript = transcript
             launcher.switches = { [weak self] in self?.switches() ?? [] }
             // a drawer of its own, so the snapshot never touches the real Laci
             let sample = Shelf(file: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-laci.json"))
@@ -98,6 +100,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if now.phase == .failed(.ended), old.phase == .on, self.island.tool != .chess { self.island.showToast(icon: "chess", text: "Catur berhenti sendiri", seconds: 5) }
         }
         chess.app.begin()
+        island.transcript = transcript
+        launcher.transcript = transcript
+        launcher.openTranscript = { [weak self] in self?.island.openTool(.transcript) }
+        transcript.onChange = { [weak self] old in
+            guard let self else { return }
+            let now = self.transcript.now
+            if now.phase != old.phase || (now.state.since == nil) != (old.state.since == nil) { self.island.rowsChanged() } else { self.island.refresh() }
+            if old.state.since != nil, now.phase == .off || now.phase == .failed(.silent) { self.island.showToast(icon: "transcript", text: "App transkrip berhenti saat merekam", seconds: 8) }
+        }
+        transcript.app.begin()
         board.alarms = { [weak self] in self?.alarmRows() ?? [] }
         board.openAlarms = { [weak self] in self?.openSearch(list: .alarm) }
         board.onFull = { [weak self] in self?.island.showToast(icon: "note", text: IslandController.fullBoard, seconds: 3) }
@@ -243,7 +255,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // guardia://focus/25 · guardia://stop · guardia://pet/off · guardia://maestra/on ·
     // guardia://pet/try/chase (claude, meal, groom, swat, plug, laser, nap) · guardia://kamar/malam ·
-    // guardia://catatan/baru (tutup, or a sticky's number) · guardia://catur (nyala, mati)
+    // guardia://catatan/baru (tutup, or a sticky's number) · guardia://catur (nyala, mati) ·
+    // guardia://transkrip (nyala, mati, rekam, stop)
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             let parts = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" })
@@ -280,6 +293,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "nyala": chess.app.start()
                 case "mati": chess.app.stop()
                 default: if chess.now.known { island.openTool(.chess) }
+                }
+            case "transkrip":
+                switch parts.dropFirst().first {
+                case "nyala": transcript.app.start()
+                case "mati": transcript.app.stop()
+                case "rekam": transcript.app.send("live", true)
+                case "stop": transcript.app.send("live", false)
+                default: if transcript.now.known { island.openTool(.transcript) }
                 }
             case "island":
                 switch parts.dropFirst().first {
@@ -355,7 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                                                       "hot": mood.hot, "claude": mood.claude]]) { a, _ in a },
                                 "wallpaper": wallpaper.debugState, "board": board.debugState,
                                 "island": ["running": island.running, "searching": island.searching, "notes": island.editingNotes, "tool": island.tool.map { "\($0)" } ?? "", "resultsMs": island.lastResultsMs], "folders": folderIcons.debugState, "appIcons": iconWatch.debugState,
-                                "focus": focusGuard.on, "timer": focus.running, "chess": ["app": "\(chess.now.phase)", "phase": chess.now.state.phase.rawValue], "alarms": alarms.list.count,
+                                "focus": focusGuard.on, "timer": focus.running, "chess": ["app": "\(chess.now.phase)", "phase": chess.now.state.phase.rawValue], "transcript": ["app": "\(transcript.now.phase)", "recording": transcript.now.state.since != nil], "alarms": alarms.list.count,
                                 "hotkey": searchKey?.registered ?? false, "hotkeyName": searchKeyName, "search": files.debugState]
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: dir.appendingPathComponent("status.json")) }
     }

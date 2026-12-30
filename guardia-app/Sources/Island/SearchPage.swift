@@ -38,12 +38,17 @@ struct HomePage: View {
     unowned let c: IslandController
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if s.cards > 0 {
+            if !s.cards.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Sedang berjalan").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(UI.soft).frame(height: IslandState.label, alignment: .top).padding(.leading, 8)
                     HStack(spacing: 8) {
-                        if s.countdown != nil || s.focusOn { countdown }
-                        if let song = s.song { music(song) }
+                        ForEach(s.cards, id: \.self) { k in
+                            switch k {
+                            case .recording: if let r = s.recording { recording(r) }
+                            case .countdown: countdown
+                            case .song: if let song = s.song { music(song) }
+                            }
+                        }
                     }
                 }
             }
@@ -59,6 +64,15 @@ struct HomePage: View {
             }
         }
         .padding(.horizontal, 12).padding(.bottom, 14)
+    }
+
+    private func recording(_ r: IslandState.Recording) -> some View {
+        card {
+            Waves(tint: r.lacks ? .orange : .red, size: 20).frame(width: 34)
+            names("Merekam \(r.clock)", r.source)
+        } control: {
+            RoundButton(symbol: "stop.fill", label: "Hentikan rekaman", fill: UI.red) { c.transcript?.app.send("live", false) }
+        }
     }
 
     private var countdown: some View {
@@ -111,7 +125,7 @@ struct Tile: View {
                 HStack(alignment: .top) {
                     Image(systemName: command.icon.symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(UI.text).frame(height: 20)
                     Spacer()
-                    if !command.hint.isEmpty { Text(command.hint).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(command.hint == "aktif" ? UI.green : UI.soft) }
+                    if !command.hint.isEmpty { Text(command.hint).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(command.hint == "aktif" ? UI.green : command.hint == "merekam" ? UI.red : UI.soft) }
                 }
                 Spacer(minLength: 0)
                 Text(command.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(UI.text)

@@ -69,6 +69,9 @@ extension Command.Icon {
         case .lock: return "lock.fill"
         case .photo: return "photo.fill"
         case .chess: return "checkerboard.rectangle"
+        case .transcript: return "captions.bubble.fill"
+        case .record: return "record.circle"
+        case .mark: return "bookmark.fill"
         }
     }
 }
@@ -157,6 +160,55 @@ struct Cover: View {
 extension View {
     func rowCard(_ height: CGFloat = IslandState.toolRow, fill: Color = UI.fill) -> some View {
         frame(maxWidth: .infinity).frame(height: height).background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct BackTitle: View {
+    let title: String, back: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            RoundButton(symbol: "chevron.left", label: "Kembali", size: 28, glyph: 12, fill: UI.fill, run: back)
+            Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(UI.text)
+        }
+    }
+}
+
+/// How it goes, in two or three words.
+struct StatusDot: View {
+    let words: String, tint: Tint
+    init(_ s: (String, Tint)) { (words, tint) = s }
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle().fill(tint.color).frame(width: 7, height: 7)
+            Text(words).font(.system(size: 13)).foregroundStyle(UI.soft)
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+/// The first card of a page. The button that leads on is white.
+struct CardView: View {
+    let card: RemoteCard
+    var enabled = true, help = ""
+    /// A second, quieter button before it.
+    var also: RemoteCard.Button? = nil
+    let press: (RemoteCard.Button) -> Void
+    var body: some View {
+        HStack(spacing: 18) {
+            if card.busy { ProgressView().controlSize(.small).frame(width: 22) }
+            if !card.big.isEmpty { Text(card.big).font(.system(size: 31, weight: .semibold).monospacedDigit()).foregroundStyle(UI.text).fixedSize().frame(minWidth: 72, alignment: .leading) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(card.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text).lineLimit(1)
+                if !card.sub.isEmpty { Text(card.sub).font(.system(size: 12.5)).foregroundStyle(UI.soft).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                if let also { CapsuleButton(title: also.label) { press(also) } }
+                if card.button != .none {
+                    let first = card.button != .turn
+                    CapsuleButton(title: card.button.label, fill: first ? .white.opacity(0.92) : UI.fillStrong, ink: first ? .black : UI.text) { press(card.button) }.disabled(!enabled).help(help)
+                }
+            }
+        }.padding(.horizontal, 18).rowCard(IslandState.toolCard)
     }
 }
 

@@ -4,7 +4,7 @@ import AppKit
 // a folder in ~/Koding (or a name for a new one), minutes, or a clock time. Typing on the home page
 // gives one list of apps, files, folders and commands, best first.
 struct Command {
-    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, tray, app, lock, photo, chess }
+    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, tray, app, lock, photo, chess, transcript, record, mark }
     var title: String
     var subtitle: String = ""
     var icon: Icon
@@ -33,6 +33,8 @@ final class Launcher {
     var photos: Photos?
     var chess: Chess?
     var openChess: (() -> Void)?
+    var transcript: Transcript?
+    var openTranscript: (() -> Void)?
     /// The names of files and apps, and what was opened before.
     var index: SearchIndex?
     var apps: AppList?
@@ -111,8 +113,9 @@ final class Launcher {
     }
 
     // ------------------------------------------------------------------ the home page
-    /// The tiles, always the same eight in the same places. Spotify's makes room for chess where that
-    /// is installed: a song that plays has its own card, and its commands are found by typing.
+    /// The tiles, always the same eight in the same places. Where the other apps are installed, chess has
+    /// Spotify's (a song that plays has its own card, and its commands are found by typing) and the
+    /// transcript has that of the alarm, which moves in with the timer.
     private func home() -> [Command] {
         let inShelf = shelf?.count ?? 0
         return [
@@ -120,14 +123,18 @@ final class Launcher {
             Command(title: "Laci", icon: .tray, hint: inShelf > 0 ? "\(inShelf)" : "", keepOpen: true) { [weak self] in self?.enter(.shelf) },
             Command(title: "Claude Code", icon: .terminal, keepOpen: true) { [weak self] in self?.enter(.claude) },
             Command(title: "VS Code", icon: .code, keepOpen: true) { [weak self] in self?.enter(.code) },
-            Command(title: "Timer", icon: .timer, keepOpen: true) { [weak self] in self?.enter(.timer) },
-            Command(title: "Alarm", icon: .alarm, hint: alarms.list.isEmpty ? "" : "\(alarms.list.count)", keepOpen: true) { [weak self] in self?.enter(.alarm) },
+            Command(title: talks ? "Timer & alarm" : "Timer", icon: .timer, hint: talks ? alarmCount : "", keepOpen: true) { [weak self] in self?.enter(.timer) },
+            talks ? Command(title: "Transkrip", icon: .transcript, hint: transcript?.now.state.since != nil ? "merekam" : "", keepOpen: true) { [weak self] in self?.openTranscript?() }
+                : Command(title: "Alarm", icon: .alarm, hint: alarmCount, keepOpen: true) { [weak self] in self?.enter(.alarm) },
             Command(title: "Fokus", icon: .focus, hint: focus.on ? "aktif" : "", keepOpen: true) { [weak self] in self?.enter(.focus) },
             chess?.now.known == true
                 ? Command(title: "Catur", icon: .chess, hint: chess?.now.phase == .on ? "aktif" : "", keepOpen: true) { [weak self] in self?.openChess?() }
                 : Command(title: "Spotify", icon: .music) { Launcher.openApp("com.spotify.client") },
         ]
     }
+
+    private var talks: Bool { transcript?.now.known == true }
+    private var alarmCount: String { alarms.list.isEmpty ? "" : "\(alarms.list.count)" }
 
     private static func openApp(_ id: String) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
@@ -166,6 +173,15 @@ final class Launcher {
                             enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.shelf) })
         rows.append(Command(title: "Timer", subtitle: "Hitung mundur dalam menit", icon: .timer, keywords: "timer hitung mundur menit pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.timer) })
         rows.append(Command(title: "Alarm", subtitle: "Berbunyi pada jam tertentu", icon: .alarm, keywords: "alarm bangun jam pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.alarm) })
+        if let t = transcript, t.now.known {
+            if t.now.phase == .on {
+                let on = t.now.state.since != nil
+                rows.append(Command(title: on ? "Hentikan rekaman" : "Rekam transkrip", subtitle: on ? "Teks akhirnya menyusul" : "Suara Mac dan mikrofon jadi teks", icon: on ? .stop : .record, keywords: "rekam transkrip record transcript meeting rapat catat suara mulai stop berhenti", enter: on ? "Hentikan" : "Rekam") { t.app.send("live", !on) })
+                if on { rows.append(Command(title: "Tandai momen ini", subtitle: "Di transkrip yang sedang direkam", icon: .mark, keywords: "tandai momen mark transkrip", enter: "Tandai") { t.app.send("mark") }) }
+                if t.now.state.last { rows.append(Command(title: "Transkrip terakhir", icon: .transcript, keywords: "transkrip terakhir buka last transcript", enter: "Buka") { t.app.send("last") }) }
+            }
+            rows.append(Command(title: "Transkrip", subtitle: "Mikrofon, teks di layar, bahasa, terjemahan", icon: .transcript, keywords: "transkrip transcript rekam caption teks terjemahan", enter: "Buka", keepOpen: true) { [weak self] in self?.openTranscript?() })
+        }
         if let c = chess, c.now.known {
             rows.append(Command(title: "Catur", subtitle: c.now.phase == .on ? ChessText.status(c.now.state).0 : "Analisis papan di layar, dari Stockfish", icon: .chess, keywords: "catur chess stockfish papan analisis puzzle langkah", enter: "Buka", keepOpen: true) { [weak self] in self?.openChess?() })
             if c.now.runs { rows.append(Command(title: "Matikan catur", icon: .stop, keywords: "matikan catur chess stop tutup berhenti", enter: "Matikan") { c.app.stop() }) }
@@ -368,7 +384,10 @@ final class Launcher {
         if timer.running {
             rows.append(Command(title: "Hentikan \(timer.name)", subtitle: "\(Launcher.clock(timer.remaining)) lagi", icon: .stop, enter: "Hentikan") { [weak self] in self?.stopTimer() })
         }
-        if q.isEmpty { for m in [5, 10, 15, 25, 30, 45, 60] { rows.append(timerRow(m, "")) } }
+        if q.isEmpty {
+            for m in talks ? [5, 10, 15, 25, 45, 60] : [5, 10, 15, 25, 30, 45, 60] { rows.append(timerRow(m, "")) }
+            if talks { rows.append(Command(title: "Alarm", subtitle: "Berbunyi pada jam tertentu", icon: .alarm, enter: "Buka", hint: alarmCount, keepOpen: true) { [weak self] in self?.enter(.alarm) }) }
+        }
         return rows
     }
 

@@ -32,7 +32,7 @@ The desktop is the room, not a theme on top of macOS: widgets are objects in the
 
 - The wallpaper is mostly covered by app windows, so the notes can be reached from the island too.
 - The Dock stays at the bottom (53 px tiles); the room's floor lies just above it, where the pets live.
-- No notch: the "dynamic island" is a black pill at the top centre of the screen. ⌘Space or a click opens a search (apps, files, commands, notes, timers and alarms, focus mode, and the user's own chess app).
+- No notch: the "dynamic island" is a black pill at the top centre of the screen. ⌘Space or a click opens a search (apps, files, commands, notes, timers and alarms, focus mode, and the user's own transcript and chess apps).
 - macOS appearance is currently Dark; generated themes ship a light (day) and dark (night) variant.
 
 ## Capabilities and Constraints

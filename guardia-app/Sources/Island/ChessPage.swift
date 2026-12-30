@@ -26,15 +26,10 @@ struct ChessPage: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            RoundButton(symbol: "chevron.left", label: "Kembali", size: 28, glyph: 12, fill: UI.fill) { c.back() }
-            Text("Catur").font(.system(size: 16, weight: .semibold)).foregroundStyle(UI.text)
+            BackTitle(title: "Catur") { c.back() }
             Spacer()
             if now.works {
-                let (words, tint) = ChessText.status(st)
-                HStack(spacing: 8) {
-                    Circle().fill(tint.color).frame(width: 7, height: 7)
-                    Text(words).font(.system(size: 13)).foregroundStyle(UI.soft)
-                }.accessibilityElement(children: .combine)
+                StatusDot(ChessText.status(st))
                 Switch(label: "Baca papan", on: st.live) { send("live", $0) }.help("Baca papan  ⌃⌥Z").padding(.leading, 4)
             }
         }.padding(.leading, 18).padding(.trailing, 18)
@@ -43,27 +38,10 @@ struct ChessPage: View {
     // ------------------------------------------------------------------ the card
     private var card: some View {
         let k = ChessText.card(now.phase, st)
-        return HStack(spacing: 18) {
-            if k.busy { ProgressView().controlSize(.small).frame(width: 22) }
-            if !k.big.isEmpty { Text(k.big).font(.system(size: 31, weight: .semibold).monospacedDigit()).foregroundStyle(UI.text).fixedSize().frame(minWidth: 72, alignment: .leading) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(k.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text).lineLimit(1)
-                if !k.sub.isEmpty { Text(k.sub).font(.system(size: 12.5)).foregroundStyle(UI.soft).lineLimit(1) }
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                // once it is allowed, chess has to start again to see the screen
-                if k.button == .permission { CapsuleButton(title: ChessText.Card.Button.restart.label) { press(.restart) } }
-                if k.button != .none {
-                    let first = k.button != .turn
-                    CapsuleButton(title: k.button.label, fill: first ? .white.opacity(0.92) : UI.fillStrong, ink: first ? .black : UI.text) { press(k.button) }
-                        .disabled(k.button == .turn && !st.canSwitch).help(k.button == .turn ? "Ganti giliran  ⌃⌥X" : "")
-                }
-            }
-        }.padding(.horizontal, 18).rowCard(IslandState.toolCard)
+        return CardView(card: k, enabled: k.button != .turn || st.canSwitch, help: k.button == .turn ? "Ganti giliran  ⌃⌥X" : "", also: k.button == .permission ? .restart : nil, press: press)
     }
 
-    private func press(_ b: ChessText.Card.Button) {
+    private func press(_ b: RemoteCard.Button) {
         switch b {
         case .start, .retry: c.chess?.app.start()
         case .restart: c.chess?.app.restart()
@@ -72,7 +50,7 @@ struct ChessPage: View {
         case .window: leave { send("window") }
         case .addTheme: leave { send("addTheme") }
         case .live: send("live", true)
-        case .none: break
+        default: break
         }
     }
     /// What opens a window of its own: the island makes room first.
@@ -114,20 +92,19 @@ struct ChessPage: View {
         }.padding(.horizontal, 14).rowCard()
     }
 
-    private func item(_ title: String, _ on: Bool, _ act: @escaping () -> Void) -> NSMenuItem { let i = MenuItem(title, act); i.state = on ? .on : .off; return i }
     private func themes() -> NSMenu {
         let m = NSMenu()
-        for t in st.themes { m.addItem(item(t, t == st.theme) { send("theme", t) }) }
+        for t in st.themes { m.addItem(MenuItem(t, on: t == st.theme) { send("theme", t) }) }
         m.addItem(.separator())
         m.addItem(MenuItem("Tambah tema…") { leave { send("addTheme") } })
         return m
     }
     private func moves() -> NSMenu {
         let m = NSMenu()
-        for n in [2, 4, 6] { m.addItem(item("\(n) langkah", n == st.moves) { send("option", n, name: "line_moves") }) }
+        for n in [2, 4, 6] { m.addItem(MenuItem("\(n) langkah", on: n == st.moves) { send("option", n, name: "line_moves") }) }
         m.addItem(.separator())
-        m.addItem(item("Satu per satu", !st.atOnce) { send("option", false, name: "line_at_once") })
-        m.addItem(item("Sekaligus", st.atOnce) { send("option", true, name: "line_at_once") })
+        m.addItem(MenuItem("Satu per satu", on: !st.atOnce) { send("option", false, name: "line_at_once") })
+        m.addItem(MenuItem("Sekaligus", on: st.atOnce) { send("option", true, name: "line_at_once") })
         return m
     }
 

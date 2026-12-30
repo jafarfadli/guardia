@@ -39,7 +39,9 @@ func serve(_ path: String, _ how: String) -> Never {
 
 private func wait(_ seconds: Double = 4, until ok: () -> Bool) -> Bool {
     let end = Date(timeIntervalSinceNow: seconds)
-    while !ok() { if Date() > end { return false }; RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+    var turns = 0.0
+    // on a busy Mac this program itself may stand still for seconds: that is no time for the app
+    while !ok() { if Date() > end, turns * 0.02 > seconds { return false }; RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)); turns += 1 }
     return true
 }
 
@@ -61,7 +63,7 @@ private final class Try {
     }
     func register(how: String) { register([URL(fileURLWithPath: CommandLine.arguments[0]).path, "--serve", socket, how]) }
     func become(_ p: RemoteApp.Phase, _ what: String, seconds: Double = 4, line: Int = #line) {
-        check(wait(seconds) { app.phase == p }, "\(what): is \(app.phase), wanted \(p)", line: line)
+        check(wait(seconds) { app.phase == p }, "\(what): is \(app.phase), wanted \(p), after \(phases.suffix(4))", line: line)
     }
     var alive: Bool { pid > 0 && kill(pid, 0) == 0 }
     func done() { app.stop(); _ = wait { app.phase != .stopping }; unlink(socket) }
@@ -127,8 +129,23 @@ func remoteTests() {
     e.app.start(); e.become(.on, "and started again")
     e.done()
 
+    // one that something else starts, as `open` does: that ends at once, and well
+    let g = Try("g"), me = URL(fileURLWithPath: CommandLine.arguments[0]).path
+    g.app.begin()
+    let entry: [String: Any] = ["run": ["/bin/sh", "-c", "'\(me)' --serve '\(g.socket)' well & exit 0"], "socket": g.socket, "detached": true]
+    try! JSONSerialization.data(withJSONObject: entry).write(to: g.folder.appendingPathComponent("it.json"), options: .atomic)
+    g.become(.off, "g")
+    g.app.start(); g.become(.on, "started by another")
+    let was = g.pid
+    g.app.restart()
+    check(wait { g.app.phase == .on && g.pid != was }, "off and on again")
+    g.app.stop(); g.become(.off, "stopped, though it is no child of ours")
+    check(!g.alive, "gone")
+    g.done()
+
     // it can't start
     let f = Try("f")
+    f.app.stop(); equal(f.app.phase, .missing, "nothing to stop")
     f.app.begin(); f.register(["/bin/sh", "-c", "echo running already; exit 0"]); f.become(.off, "f")
     f.app.start(); f.become(.failed(.elsewhere), "another copy runs")
     check(((try? String(contentsOf: f.folder.appendingPathComponent("logs/it.log"), encoding: .utf8)) ?? "").contains("running already"), "what it said is in the log")

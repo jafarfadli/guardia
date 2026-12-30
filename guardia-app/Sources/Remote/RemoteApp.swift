@@ -14,7 +14,11 @@ final class RemoteApp {
     /// silent: hangs. ended: went away by itself. elsewhere: another copy runs, without a socket.
     /// late: started, but can't be reached. gone: can't be started.
     enum Problem: Equatable { case silent, ended, elsewhere, late, gone }
-    struct Entry: Decodable, Equatable { let run: [String]; let cwd: String?; let socket: String }
+    struct Entry: Decodable, Equatable {
+        let run: [String]; let cwd: String?; let socket: String
+        /// `run` only starts it and ends at once, as `open` does.
+        let detached: Bool?
+    }
 
     let name: String
     private(set) var phase = Phase.missing { didSet { if phase != oldValue { onChange?() } } }
@@ -107,6 +111,8 @@ final class RemoteApp {
         switch phase {
         case .stopping: settle()
         case .starting: break
+        // the process may be heard of first, and it knows more
+        case .failed(.ended): alarm?.cancel(); alarm = nil
         default: alarm?.cancel(); alarm = nil; phase = entry == nil ? .missing : .off
         }
     }
@@ -166,6 +172,7 @@ final class RemoteApp {
         guard process === p else { return }           // it was told to, see settle
         process = nil
         let well = p.terminationReason == .exit && p.terminationStatus == 0
+        if well, entry?.detached == true { return }
         if phase == .starting {
             alarm?.cancel(); alarm = nil
             phase = .failed(well ? .elsewhere : .ended)
@@ -176,7 +183,8 @@ final class RemoteApp {
 
     /// It is asked first. One that hangs can't hear that.
     func stop() {
-        guard phase != .stopping, open || process?.isRunning == true else { return }
+        guard phase != .stopping else { return }
+        guard open || process?.isRunning == true else { phase = entry == nil ? .missing : .off; return }
         if pid == 0, let process { pid = process.processIdentifier }
         alarm?.cancel(); alarm = nil
         phase = .stopping
@@ -196,8 +204,14 @@ final class RemoteApp {
         }
         alarm?.cancel(); alarm = nil
         process = nil; pid = 0
-        phase = entry == nil ? .missing : .off
-        if again { again = false; start() }
+        guard again else { phase = entry == nil ? .missing : .off; return }
+        // macOS needs a moment to notice that an app is gone, or `open` finds the old one
+        again = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            self.phase = self.entry == nil ? .missing : .off
+            self.start()
+        }
     }
 
     /// Off and on again: after a permission was given, or when it hangs.
