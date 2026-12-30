@@ -34,8 +34,7 @@ enum UI {
     static let settled = 0.6      // seconds until the morph has come to rest
 }
 
-enum Tint: Equatable {
-    case text, soft, red, green, orange
+extension Tint {
     var color: Color {
         switch self {
         case .text: return UI.text

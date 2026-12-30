@@ -1,7 +1,7 @@
 import Foundation
 
 // Tests of the parts of Guardia that need no screen: ./guardia-app/test.sh
-// (two small programs, built and run side by side: Search and Board)
+// (three small programs, built and run side by side: Search, Board and Remote)
 var failures = 0, checks = 0
 func check(_ ok: @autoclosure () -> Bool, _ what: String, line: Int = #line) {
     checks += 1

@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Tests of the parts that need no screen, as two small programs built and run side by side:
-# Search (search, usage, keys) and Board (the notes, their layout, the print).
+# Tests of the parts that need no screen, as three small programs built and run side by side:
+# Search (search, usage, keys), Board (the notes, their layout, the print) and Remote (another app
+# that the island drives, played by the test itself).
 set -euo pipefail
 here=${0:A:h}
 build=${here:h}/build/tests
@@ -9,8 +10,9 @@ source $here/swift-flags.sh $build
 src=$here/Sources
 search=($src/Search/{Match,SearchIndex,Usage}.swift $src/Island/IslandKeys.swift)
 board=($src/NoteStyle.swift $src/Board/{Stickies,NoteLines,BoardLayout,Month}.swift $src/Room/Grade.swift)
-# both are timed, so both are optimised
-typeset -A level=(Search -O Board -O)
+remote=($src/Remote/{RemoteApp,Chess}.swift $src/Basics.swift)
+# the first two are timed, so they are optimised
+typeset -A level=(Search -O Board -O Remote -Onone)
 run() { # run <name> <files…>: built again only when one of its files changed, always run
   local name=$1; shift
   local files=($@ $here/Tests/Check.swift $here/Tests/$name/*.swift)
@@ -21,8 +23,10 @@ run() { # run <name> <files…>: built again only when one of its files changed,
 }
 run Search $search > $build/search.txt 2>&1 & a=$!
 run Board $board > $build/board.txt 2>&1 & b=$!
+run Remote $remote > $build/remote.txt 2>&1 & c=$!
 bad=0
 wait $a || bad=1
 wait $b || bad=1
-for f in search board; do print -- "── $f"; cat $build/$f.txt; done
+wait $c || bad=1
+for f in search board remote; do print -- "── $f"; cat $build/$f.txt; done
 exit $bad

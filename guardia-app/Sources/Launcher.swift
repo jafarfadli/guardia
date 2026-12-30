@@ -464,7 +464,3 @@ final class Favorites {
 
     private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(items), forKey: key) }
 }
-
-extension String {
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
-}
