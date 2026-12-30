@@ -27,11 +27,10 @@ command -v brew >/dev/null || { echo "Homebrew dibutuhkan: https://brew.sh"; exi
 
 # ------------------------------------------------------------------ 1. packages
 say "Memasang paket lewat Homebrew"
-brew trust --formula felixkratz/formulae/borders >/dev/null 2>&1 || true
 brew bundle --file="$ROOT/Brewfile" --no-upgrade
 
 # ------------------------------------------------------------------ 2. the Guardia app
-say "Membangun app Guardia (wallpaper hidup, island, kucing)"
+say "Membangun app Guardia (kamar, papan catatan, island, kucing)"
 "$ROOT/guardia-app/build.sh"
 mkdir -p $HOME/Applications
 # stop the agent first, or launchd relaunches Guardia mid-copy and macOS locks the bundle
@@ -60,18 +59,9 @@ link() {
   ln -s $src $dst
   print -r -- "$dst" >> $BACKUP/links.txt
 }
-# SketchyBar was retired (the island shows the time and battery now): undo its link and service
-if [[ -L $HOME/.config/sketchybar && $(readlink $HOME/.config/sketchybar) == $ROOT/dotfiles/sketchybar ]]; then
-  brew services stop felixkratz/formulae/sketchybar >/dev/null 2>&1 || true
-  rm $HOME/.config/sketchybar
-  if [[ -f $BACKUP/moved.tsv ]]; then
-    while IFS=$'\t' read -r dst saved; do
-      [[ $dst == $HOME/.config/sketchybar && -e $saved && ! -e $dst ]] && mv $saved $dst
-    done < $BACKUP/moved.tsv
-  fi
-fi
-say "Menautkan config (borders, Ghostty)"
-link $ROOT/dotfiles/borders $HOME/.config/borders
+say "Melepas yang tidak dipakai lagi (border jendela, tema Spotify)"
+"$ROOT/scripts/retired.sh"
+say "Menautkan config Ghostty"
 link $ROOT/dotfiles/ghostty $HOME/.config/ghostty
 
 # ------------------------------------------------------------------ 4. macOS settings
@@ -97,11 +87,7 @@ killall SystemUIServer 2>/dev/null || true
 say "Menukar ⌘Space: sekarang membuka island, Spotlight pindah ke ⌃Space"
 "$ROOT/scripts/spotlight-key.sh" swap || note "Gagal; island tetap bisa dibuka dengan ⌃Space atau klik."
 
-# ------------------------------------------------------------------ 5. window borders
-say "Menyalakan JankyBorders"
-brew services restart felixkratz/formulae/borders >/dev/null
-
-# ------------------------------------------------------------------ 6. Guardia at login
+# ------------------------------------------------------------------ 5. Guardia at login
 say "Menjalankan Guardia sekarang dan setiap login"
 plist=$HOME/Library/LaunchAgents/id.guardia.app.plist
 mkdir -p ${plist:h}
@@ -124,7 +110,7 @@ launchctl bootstrap gui/$UID $plist
 # the same room as the system picture (lock screen, Mission Control)
 $HOME/Applications/Guardia.app/Contents/MacOS/Guardia --set-wallpaper $ROOT/dotfiles/wallpaper/kamar-2d.jpg || true
 
-# ------------------------------------------------------------------ 7. VS Code
+# ------------------------------------------------------------------ 6. VS Code
 CODE="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
 if [[ -x $CODE ]]; then
   say "Memasang tema Guardia Hitam untuk VS Code"
@@ -136,21 +122,6 @@ if [[ -x $CODE ]]; then
   for old in guardia.kertas-theme kamar.kertas-theme; do "$CODE" --uninstall-extension $old >/dev/null 2>&1 || true; done
 fi
 
-# ------------------------------------------------------------------ 8. Spotify
-if [[ -d /Applications/Spotify.app ]] && command -v spicetify >/dev/null; then
-  say "Memberi Spotify tema Kertas (Spicetify; Spotify akan dibuka ulang)"
-  spicetify >/dev/null 2>&1 || true   # first run writes its config
-  mkdir -p $HOME/.config/spicetify/Themes
-  rm -rf $HOME/.config/spicetify/Themes/Kertas
-  ln -s $ROOT/dotfiles/spicetify/Kertas $HOME/.config/spicetify/Themes/Kertas
-  scheme=sore; [[ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" == Dark ]] && scheme=malam
-  spicetify config current_theme Kertas color_scheme $scheme inject_css 1 replace_colors 1 >/dev/null
-  spicetify backup apply >/dev/null 2>&1 || spicetify apply >/dev/null 2>&1 || note "Spicetify gagal; coba jalankan 'spicetify backup apply' manual."
-fi
-
-# ------------------------------------------------------------------ 9. Chrome (manual: Chrome only loads local themes by hand)
 say "Selesai."
-note "Chrome: buka chrome://extensions, nyalakan Developer mode, Load unpacked, pilih:"
-note "  $ROOT/dotfiles/chrome/kertas-theme"
 note "Terminal baru: buka Ghostty (tema Guardia Hitam sudah terpasang)."
 note "Batalkan semua: $ROOT/uninstall.sh"

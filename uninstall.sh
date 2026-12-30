@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Guardia: puts the desktop back the way it was before install.sh.
-# Homebrew packages stay installed (remove them with: brew bundle cleanup --file=Brewfile --force).
+# Homebrew packages stay installed; the last lines say how to remove them.
 set -uo pipefail
 ROOT=${0:A:h}
 BACKUP=$HOME/.guardia/backup
@@ -19,11 +19,8 @@ rm -rf $HOME/Applications/Guardia.app $HOME/Applications/Kamar.app
 say "Mengembalikan ⌘Space ke Spotlight"
 "$ROOT/scripts/spotlight-key.sh" restore >/dev/null
 
-say "Mematikan JankyBorders"
-brew services stop felixkratz/formulae/sketchybar >/dev/null 2>&1  # from installs before the bar was retired
-brew services stop felixkratz/formulae/borders >/dev/null 2>&1
-
 say "Melepas config dan mengembalikan yang lama"
+"$ROOT/scripts/retired.sh"
 if [[ -f $BACKUP/links.txt ]]; then
   sort -u $BACKUP/links.txt | while read -r dst; do [[ -L $dst ]] && rm $dst; done
 fi
@@ -55,17 +52,13 @@ if [[ -x $CODE ]]; then
   "$CODE" --uninstall-extension kamar.kertas-theme >/dev/null 2>&1
 fi
 
-if command -v spicetify >/dev/null; then
-  say "Mengembalikan Spotify"
-  spicetify restore >/dev/null 2>&1
-  rm -f $HOME/.config/spicetify/Themes/Kertas
-fi
-
 # what the user wrote and chose is not ours to delete
 keep="$HOME/Catatan Guardia"
 for own in notes notes.txt notes-sebelumnya.txt photos; do
   [[ -s $HOME/.guardia/$own ]] && mkdir -p "$keep" && mv -n $HOME/.guardia/$own "$keep/"
 done
 [[ -d $keep ]] && say "Catatanmu dipindah ke $keep"
-rm -rf $HOME/.guardia $HOME/.kamar
-say "Beres. Tema Chrome (kalau dipasang) dilepas dari chrome://extensions."
+rm -rf $HOME/.guardia $HOME/.kamar $HOME/Library/Logs/Guardia
+say "Beres."
+print -r -- "    Paket Homebrew-nya masih ada. Kalau tidak dipakai lagi:"
+print -r -- "    brew uninstall ghostty font-shantell-sans font-fantasque-sans-mono-nerd-font font-alfa-slab-one"

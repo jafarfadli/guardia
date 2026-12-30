@@ -12,8 +12,8 @@ Confirmed in the brainstorming round (2026-10-26):
 - Wallpaper: one flat drawing in four times of day, made by a script (canvas 2D + WebGL grade) and shown natively; what changes on it is drawn by the app through the same grade (until 2026-12-30 it was a Blender room in a web view).
 - Island and pet: one native Swift menu-bar app ("Guardia", called Kamar until revision round 5), sprites pre-rendered from the same art pipeline so runtime stays light (the Mac has 8 GB RAM).
 - Menu bar: the macOS menu bar auto-hides; the island carries the time and battery (SketchyBar was retired in revision round 3).
-- Windows: floating, outlined by JankyBorders; macOS 26 native tiling instead of a tiling manager.
-- App themes: VS Code + Ghostty terminal, Chrome, Spotify (Spicetify). Discord excluded (client mods break its ToS).
+- Windows: floating, as macOS draws them (JankyBorders' ink outlines were retired on 2026-12-30); macOS 26 native tiling instead of a tiling manager.
+- App themes: VS Code + Ghostty terminal, black. Chrome and Spotify keep their own looks since 2026-12-30. Discord excluded (client mods break its ToS).
 - One token file (`design/tokens.json`) is the material list; scripts generate every tool's config from it.
 
 ## Users
@@ -33,7 +33,7 @@ The desktop is the room, not a theme on top of macOS: widgets are objects in the
 - The wallpaper is mostly covered by app windows, so the notes can be reached from the island too.
 - The Dock stays at the bottom (53 px tiles); the room's floor lies just above it, where the pets live.
 - No notch: the "dynamic island" is a black pill at the top centre of the screen. ⌘Space or a click opens a search (apps, files, commands, notes, timers and alarms, focus mode, and the user's own transcript and chess apps).
-- macOS appearance is currently Dark; generated themes ship a light (day) and dark (night) variant.
+- macOS appearance is currently Dark; the tools are black at any time of day, only the room changes with it.
 
 ## Capabilities and Constraints
 

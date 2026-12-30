@@ -9,9 +9,8 @@ Desktop Mac ini adalah satu ruangan yang digambar seperti **komik yang dicetak d
 | Kamar | Satu gambar datar dengan empat suasana yang mengikuti jam: pagi, siang, sore, malam. Di atasnya app menggambar sticky, GitHub, CPU, RAM, dan ping dengan tinta dan cetakan yang sama. Diam total saat tertutup jendela | `wallpaper/`, `guardia-app/Sources/Room/`, `Wallpaper.swift` |
 | Sticky notes | Ditulis langsung di desktop atau dari island | `guardia-app/Sources/Board/` |
 | Maestro dan Maestra | Dua kucing chibi bergaya tinta: Maestro oren yang sibuk, Maestra tuxedo yang pemalas. Tinggal di lantai kamar, di belakang jendela | `pet/`, `guardia-app/Sources/Pet.swift`, `Household.swift` |
-| Island | Kapsul hitam di tengah atas: jam, dengan lagu atau timer di sampingnya. **⌘Space** membukanya untuk mencari aplikasi, file, folder, dan perintah (menggantikan Spotlight), plus Catatan, Laci, Claude Code, VS Code, Timer, Alarm, Fokus. Gayanya ditulis di [docs/DESIGN-UI.md](docs/DESIGN-UI.md) | `guardia-app/Sources/Island/`, `Search/`, `Launcher.swift` |
-| Border jendela | Garis tinta di jendela aktif, garis pudar di jendela lain (JankyBorders) | `dotfiles/borders/` |
-| Tema app | **Guardia Hitam** untuk VS Code dan Ghostty; tema kertas untuk Spotify (Spicetify) dan Chrome | `dotfiles/` |
+| Island | Kapsul hitam di tengah atas: jam, dengan lagu atau timer di sampingnya. **⌘Space** membukanya untuk mencari aplikasi, file, folder, dan perintah (menggantikan Spotlight), plus Catatan, Laci, Claude Code, VS Code, timer dan alarm, transkrip, catur, dan mode fokus. Gayanya ditulis di [docs/DESIGN-UI.md](docs/DESIGN-UI.md) | `guardia-app/Sources/Island/`, `Search/`, `Launcher.swift` |
+| Tema app | **Guardia Hitam** untuk VS Code dan Ghostty. Spotify dan Chrome dibiarkan asli, karena memang sudah gelap | `dotfiles/` |
 | Ikon app | 29 app (WhatsApp, LINE, Telegram, Discord, Office, VS Code, Chrome, Unity, Blender, Spotify, Roblox, dan lainnya) digambar ulang sebagai kartu kertas bertinta; Dock dikelompokkan: sistem · sosial · kerja · hiburan | `icons/`, `scripts/app-icons.sh` |
 
 Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tokens.json).
@@ -133,10 +132,6 @@ open -g guardia://status          # tulis keadaan app ke ~/.guardia/status.json
   Ikon folder tersimpan sebagai file tersembunyi `Icon\r` di dalam folder. File itu sudah dimasukkan ke gitignore global, jadi tidak muncul di `git status`. Folder baru di Koding, Desktop, dan folder rumah langsung mendapat ikonnya sendiri (Guardia mengawasinya), termasuk saat namanya diganti. Untuk Desktop, Guardia perlu izin sekali: *Guardia ingin mengakses folder Desktop* → **Izinkan**.
 - Gambarnya ada di `icons/emblems.js` (satu fungsi per app) dan `icons/folders.js`. Ubah, lalu jalankan `apply` lagi.
 
-## Tema yang perlu satu langkah manual
-
-**Chrome** hanya mau memuat tema lokal secara manual. Buka `chrome://extensions`, nyalakan *Developer mode*, klik *Load unpacked*, lalu pilih `dotfiles/chrome/kertas-theme`. Tab baru akan menampilkan ruanganmu.
-
 ## Izin
 
 - **Tidak** butuh Accessibility, Input Monitoring, atau Screen Recording. Reaksi mengetik Maestro cukup membaca "berapa detik sejak tombol terakhir ditekan"; laser dan elusan cukup membaca posisi kursor.
@@ -152,14 +147,14 @@ open -g guardia://status          # tulis keadaan app ke ~/.guardia/status.json
 ```sh
 ./uninstall.sh
 ```
-Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpaper lama, setelan VS Code, dan Spotify asli, mematikan border, serta menghapus app Guardia. Catatanmu dipindah ke folder `Catatan Guardia` di folder rumah, tidak ikut dihapus. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew tetap ada; hapus dengan `brew bundle cleanup --file=Brewfile --force` kalau mau.
+Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpaper lama, dan setelan VS Code, serta menghapus app Guardia. Catatanmu dipindah ke folder `Catatan Guardia` di folder rumah, tidak ikut dihapus. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew (Ghostty dan tiga font) tetap ada; perintah untuk menghapusnya ditampilkan di akhir. Jangan memakai `brew bundle cleanup`: itu menghapus semua paket yang *tidak* ada di `Brewfile`, termasuk milikmu yang lain.
 
 ## Catatan teknis
 
 - **⌘Space** ditukar oleh `scripts/spotlight-key.sh swap` (`restore` untuk mengembalikan, `show` untuk melihat). Kalau Spotlight masih memegang ⌘Space, Guardia memakai ⌃Space dan memberi tahu sekali.
 - Tes bagian yang tidak butuh layar (pencarian, tombol, catatan, tata letak papan, warna cetak): `./guardia-app/test.sh`. Gambar setiap keadaan island: `GUARDIA_SNAPSHOT=island build/app/Guardia.app/Contents/MacOS/Guardia --snapshot <folder>` (`room` untuk kamar dan papannya; tanpa itu, semuanya).
 - Command Line Tools di Mac ini menyimpan `usr/include/swift/module.modulemap` lama yang membuat `swiftc` gagal. `guardia-app/build.sh` menyembunyikannya lewat VFS overlay, jadi tidak perlu sudo. Perbaikan permanennya adalah memasang ulang Command Line Tools.
-- Setelah Spotify update, jalankan `spicetify backup apply` sekali lagi.
+- Border jendela (JankyBorders), SketchyBar, dan tema kertas untuk Spotify dan Chrome sudah tidak dipakai; `scripts/retired.sh` melepasnya dan ikut dijalankan oleh `install.sh`. Paketnya boleh dihapus: `brew uninstall borders sketchybar spicetify-cli`.
 - Kalau menu bar macOS masih terlihat: System Settings → Control Center → *Automatically hide and show the menu bar* → **Always**.
 - Kamar adalah gambar diam; app hanya mencetak ulang bagian yang berubah (jarum, ping, sticky) dengan rumus warna yang sama di `Room/Grade.swift` dan `wallpaper/src/grade.js`. Tidak ada halaman web yang berjalan.
 - Sesi Claude (untuk reaksi Maestro saat Claude selesai bekerja) dibaca dari `~/.claude/sessions/`, catatan internal Claude Code, bukan format yang dijanjikan. Kalau versi Claude Code berikutnya mengubahnya, reaksi itu berhenti.

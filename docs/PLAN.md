@@ -1,5 +1,7 @@
 # Guardia — build plan
 
+> The first build, October 2026, kept as a record. Much of it was replaced by the rework of December 2026: see [HANDOFF.md](HANDOFF.md).
+
 Desktop = one lived-in room, drawn as a comic printed on old paper (DESIGN.md).
 Decisions are recorded in PRODUCT.md. Each stage ended with a look at the real render.
 

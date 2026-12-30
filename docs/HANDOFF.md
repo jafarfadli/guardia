@@ -1,6 +1,6 @@
 # Handoff — Guardia desktop
 
-Read this first if you are picking up the work in a new session. Last updated: 2026-12-30. **A rework in five stages is under way** ([design](superpowers/specs/2026-12-30-guardia-rework-design.md), approved by the user). Done: 1, the black island with search; 2, the 2D room with sticky notes; 3, chess from the island; 4, the transcript from the island (its app has to be built on the Mac mini once more, see below). Next: 5, tidying up. How it was before (the 3D room) is in [HISTORY.md](HISTORY.md) and under the git tag `kamar-3d`.
+Read this first if you are picking up the work in a new session. Last updated: 2026-12-30. **The rework in five stages is done** ([design](superpowers/specs/2026-12-30-guardia-rework-design.md), approved by the user): 1, the black island with search; 2, the 2D room with sticky notes; 3, chess from the island; 4, the transcript from the island; 5, tidying up. One step is left for the owner: the transcript app has to be built on the Mac mini once more (stage 4 below). How it was before (the 3D room) is in [HISTORY.md](HISTORY.md) and under the git tag `kamar-3d`.
 
 ## What the user wants
 
@@ -21,8 +21,7 @@ Machine: MacBook Air M1, **no notch**, 8 GB RAM, macOS 26.3, normally Dark mode.
 | Island | `Sources/Island/` (SwiftUI in a non-activating panel), `Sources/Search/` (the index), `Launcher.swift`, `Projects.swift`, `Alarms.swift`, `FocusGuard.swift` | ⌘Space: search, eight tiles, lists, Catatan |
 | Other apps | `Sources/Remote/`, `Island/ChessPage.swift`, `Island/TranscriptPage.swift` | Chess and the transcript, started and driven over a local socket |
 | Icons | `icons/`, `scripts/app-icons.sh`, `AppIcons.swift`, `FolderIcons.swift` | The folder drawing is the only thing that still opens a web view, for a moment |
-| JankyBorders | `dotfiles/borders/bordersrc` | Goes in stage 5 |
-| Themes | `dotfiles/vscode/guardia-theme` and `dotfiles/ghostty` (Guardia Hitam), `dotfiles/spicetify`, `dotfiles/chrome` | The last two go back to the originals in stage 5 |
+| Themes | `dotfiles/vscode/guardia-theme`, `dotfiles/ghostty` | Guardia Hitam; Spotify and Chrome are as they come |
 | Still | `dotfiles/wallpaper/kamar-2d.jpg` | The system picture (lock screen, Mission Control) |
 
 Everything is coloured from **`design/tokens.json`** by `node scripts/build-themes.mjs`.
@@ -85,21 +84,25 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 - **Still to do by the owner, in this order:** the transcript app's repository pushed (private), `git pull` and `scripts/build-app.sh` on the Mac mini (certificate and key are only there), then `./install.sh` here. Until then the tile stays *Alarm*, because the installed version doesn't register.
 - Tried with the real app compiled here (sound from files, a home of its own, no Mac mini): start, switches, record, mark, stop, end. SwiftPM of these Command Line Tools is broken; LTCore, the app and the tests were compiled with `swiftc`, two spots changed for the older SDK. On this Mac 111 tests pass; `macOSHearsThreeLanguages` failed here before the change too and one test is too much for this compiler.
 
+## The rework, stage 5: tidying up (2026-12-30)
+- `scripts/retired.sh` takes away what earlier versions installed (SketchyBar, JankyBorders, the Spotify theme) and puts back a config that was there before; `install.sh` and `uninstall.sh` both run it. It ran on this Mac. The packages `borders sketchybar spicetify-cli` are still there; removing them is up to the user.
+- **`spicetify restore` can break Spotify**: an update of Spotify takes the theme away by itself, and Spicetify's copy is then of the older version. That was the case here (Spotify 1.3.14, copy of 1.3.4), so Spotify was not touched. The script only restores when `Resources/Apps/xpui` is there, unpacked.
+- Chrome uses a colour the user picked; the paper theme was not loaded any more.
+- README and `uninstall.sh` advised `brew bundle cleanup --force`. That removes every package that is *not* in the Brewfile, so all of the user's others. Never bring it back.
+- Both scripts were run in a made-up home with fake `brew`, `launchctl`, `defaults` and so on: install over an old version, install again, uninstall. On this Mac itself only `retired.sh` was run in this stage; Guardia was put in place by hand (see below).
+
 ## Tools and gotchas
 
 - Reinstall Guardia while the user is on an ordinary desktop if you can (see the full-screen Space note in round 12).
 - **swiftc is broken** by a stale CLT `module.modulemap`. `guardia-app/build.sh` works around it with a VFS overlay. Reinstall the app with: `launchctl bootout gui/$UID/id.guardia.app`, then copy `build/app/Guardia.app` to `~/Applications`, then `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/id.guardia.app.plist`. Copying while the agent runs fails, because launchd relaunches Guardia mid-copy.
 - `screencapture` works for this agent. The user's windows are private: picture only Guardia's own with `screencapture -x -o -l <window id>` (ids from CGWindowList; they can be taken while a full-screen app is in front too).
 - Native surfaces without a screen: `GUARDIA_SNAPSHOT=island|room Guardia --snapshot <dir>` (both without it).
-- `guardia-app/test.sh` builds and runs two programs side by side (search; board, notes, grade) and only when something changed. `build.sh` compiles on four cores, about 40 s.
-- Homebrew 7 needs `brew trust --formula felixkratz/formulae/borders`.
-- Spicetify: re-run `spicetify backup apply` after Spotify updates. **Don't** run `spicetify config a b` to query values, because it sets them.
+- `guardia-app/test.sh` builds and runs three programs side by side (search; board, notes, grade; remote) and only when something changed. `build.sh` compiles on four cores, about 40 s.
 - Performance target: nothing while covered, a few per cent of one core with the desktop in view.
 - zsh does not word-split unquoted variables, so build argument lists as arrays (or use `${=var}`).
 
 ## Next steps
 
 1. The transcript app built on the Mac mini and installed here, then one real recording from the island.
-2. Stage 5, tidying up: JankyBorders, the Spotify and Chrome themes, install and uninstall.
-3. Before anything is pushed: the repository is public, and the design and history name two private repositories.
-4. Open from before: whether the Claude session file format changes; more sites for focus mode (`FocusGuard.sites`).
+2. Before anything is pushed: the repository is public, and the design and history name two private repositories.
+3. Open from before: whether the Claude session file format changes; more sites for focus mode (`FocusGuard.sites`).
