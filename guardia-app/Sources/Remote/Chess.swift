@@ -92,7 +92,7 @@ enum ChessText {
     static func status(_ s: ChessState) -> (String, Tint) {
         if !s.permission { return ("Belum ada izin", .orange) }
         switch s.phase {
-        case .off: return ("Dijeda", .soft)
+        case .off: return ("Siap", .soft)
         case .looking: return ("Mencari papan", .soft)
         case .reading: return ("Membaca papan", .soft)
         case .unreadable: return ("Tidak terbaca", .orange)
@@ -115,7 +115,7 @@ enum ChessText {
         if s.phase == .stuck { return RemoteCard(title: "Rekaman layar macet", sub: "Tutup app lain yang merekam layar, lalu mulai ulang", button: .restart) }
         if s.themes.isEmpty { return RemoteCard(title: "Belum ada tema papan", sub: "Buka posisi awal di situs caturmu, lalu tambahkan", button: .addTheme) }
         switch s.phase {
-        case .off: return RemoteCard(title: "Tidak membaca papan", sub: "Nyalakan lagi kapan saja, juga dengan ⌃⌥Z", button: .live)
+        case .off: return RemoteCard(title: "Siap membaca papan", sub: "Buka papannya, lalu mulai. Bisa juga dengan ⌃⌥Z", button: .live)
         case .looking, .permission: return RemoteCard(title: "Mencari papan di layar", sub: "Buka papan 2D di layar ini", busy: true)
         case .reading: return RemoteCard(title: "Membaca posisinya…", busy: true)
         case .unreadable: return RemoteCard(title: "Posisi tidak terbaca", sub: "Betulkan petaknya di jendela", button: .window)

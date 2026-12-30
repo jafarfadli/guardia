@@ -219,7 +219,8 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         var going: [[IslandState.Part]] = []
         if let r = recording { going.append([.dot(r.lacks ? .orange : .red), .text(r.clock, r.lacks ? .orange : .red, max: 80)]) }
         if let t = timer, t.running { going.append([.symbol(t.kind == .focus ? "moon.fill" : "timer", .orange), .text(Launcher.clock(t.remaining), .orange, max: 80)]) }
-        if let c = chess?.now, c.phase == .on {
+        // like the transcript: while it only waits for its button there is nothing to tell
+        if let c = chess?.now, c.phase == .on, c.state.phase != .off {
             going.append([.symbol("checkerboard.rectangle", ChessText.status(c.state).1)] + (ChessText.score(c.state).map { [.text($0, .text, max: 60)] } ?? []))
         }
         var out: [IslandState.Part]

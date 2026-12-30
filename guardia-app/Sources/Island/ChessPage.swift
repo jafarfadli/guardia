@@ -49,7 +49,7 @@ struct ChessPage: View {
         case .turn: send("switchTurn")
         case .window: leave { send("window") }
         case .addTheme: leave { send("addTheme") }
-        case .live: send("live", true)
+        case .live: leave { send("live", true) }          // the open island may cover the board, so nothing is read under it
         default: break
         }
     }

@@ -47,13 +47,15 @@ func chessTests() {
     same(title(.on) { $0.permission = false; $0.themes = []; $0.phase = .off }, ("Belum boleh melihat layar", .permission))
     same(title(.on) { $0.themes = []; $0.phase = .off }, ("Belum ada tema papan", .addTheme))
     same(title(.on) { $0.phase = .engine }, ("Stockfish bermasalah", .window)); same(title(.on) { $0.phase = .stuck }, ("Rekaman layar macet", .restart))
-    same(title(.on) { $0.phase = .off }, ("Tidak membaca papan", .live)); same(title(.on) { $0.phase = .looking }, ("Mencari papan di layar", .none))
+    same(title(.on) { $0.phase = .off }, ("Siap membaca papan", .live)); same(title(.on) { $0.phase = .looking }, ("Mencari papan di layar", .none))
     same(title(.on) { $0.phase = .reading }, ("Membaca posisinya…", .none)); same(title(.on) { $0.phase = .unreadable }, ("Posisi tidak terbaca", .window))
     same(title(.on) { $0.over = "checkmate"; $0.best = nil }, ("Skak mat", .none)); same(title(.on) { $0.over = "over"; $0.best = nil }, ("Permainan selesai", .none))
     var mated = s; mated.best = M(piece: "queen", to: "f7", mate: true); mated.reason = "checkmate"
     equal(ChessText.card(.on, mated).sub, "giliran putih", "mate is said once")
     check(ChessText.card(.starting, .init()).sub.contains("Bukan untuk main rated"), "said while it starts, now that nobody presses a button first")
 
+    equal(RemoteCard.Button.live.label, "Mulai", "as with a recording: it waits for a press")
+    var off = s; off.phase = .off; equal(ChessText.status(off).0, "Siap", "it is not paused, it has not begun")
     // it switches itself off when there is no board for long
     var looking = s; looking.phase = .looking
     var paused = s; paused.phase = .off

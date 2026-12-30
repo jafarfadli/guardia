@@ -74,7 +74,7 @@ struct RemoteCard: Equatable {
             case .turn: return "Ganti giliran"
             case .window: return "Buka jendela"
             case .addTheme: return "Tambah tema"
-            case .live: return "Baca papan"
+            case .live: return "Mulai"
             case .allow: return "Izinkan"
             case .none: return ""
             }
