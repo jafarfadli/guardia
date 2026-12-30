@@ -92,10 +92,13 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 - README and `uninstall.sh` advised `brew bundle cleanup --force`. That removes every package that is *not* in the Brewfile, so all of the user's others. Never bring it back.
 - Both scripts were run in a made-up home with fake `brew`, `launchctl`, `defaults` and so on: install over an old version, install again, uninstall. On this Mac itself only `retired.sh` was run in this stage; Guardia was put in place by hand (see below).
 
-## Pointers (being designed, 2026-12-30)
-- The user asked for pointers of their own. Three sets are drawn in `cursor/cursors.js` (Kertas, Maestro, Maestra) and wait for a choice; nothing is installed and Guardia has no code for them yet.
+## Pointers (2026-12-30)
+- The user asked for pointers of their own, tried three sets on a page and took **Maestro** (`cursor/cursors.js` → `scripts/render-cursors.mjs` → `Resources/cursor`). `Pointer.swift` puts them in place at every start and after waking; the row *Kursor Maestro* and `guardia://kursor/on|off` switch them; quitting Guardia and `uninstall.sh` (`--restore-pointer`) take them away. `status.json` → `pointer` counts how many of the eight are ours.
+- The ink line vanished on black screens (the user saw it), so a thin light line runs outside it.
+- macOS's arrow and beam are copied to `~/.guardia/kursor-asli.plist` before the first change. The prints of our own drawings are kept with them, written *before* anything changes, so ours can never be saved as macOS's. Tested live: off gives back every pixel.
+- Two Guardias were found running after an install (one not started by launchd, origin unknown); the old one took every `guardia://`. A starting Guardia now ends the others.
 - **It works on macOS 26.3** with `CGSRegisterCursorWithImages` (private): images at 1, 2, 5 and 10 times, frames under each other. It lasts until logout, so Guardia has to do it at each start. The arrow is `com.apple.coregraphics.ArrowS` (reading `Arrow` gives `ArrowS`), 28 × 40, hot spot 5,5; the text beam `IBeamS`; the hand `com.apple.cursor.13`, open 12, closed 11, arrow with busy 4.
-- **Taking it away takes two steps.** `CoreCursorUnregisterAll` brings back the `com.apple.cursor.N` ones but *not* the arrow and the beam; the first test left the user with an orange arrow until it was put back. Their originals are raw pixels in SkyLight's `Resources/CursorAsset` (a dylib; table `_cursors`, id 100 = arrow, 101 = beam; per image a header of 32 bytes, then BGRA premultiplied). Better: before the first change, copy what is registered to a file that is never written twice.
+- **Taking it away takes two steps.** `CoreCursorUnregisterAll` brings back the `com.apple.cursor.N` ones but *not* the arrow and the beam; the first test left the user with an orange arrow until it was put back. Their originals are raw pixels in SkyLight's `Resources/CursorAsset` (a dylib; table `_cursors`, id 100 = arrow, 101 = beam; per image a header of 32 bytes, then BGRA premultiplied).
 - A lone raised toe reads as a rude gesture; the link pointer is a leaning paw with three claws for that reason.
 
 ## Tools and gotchas

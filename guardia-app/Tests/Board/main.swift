@@ -1,2 +1,2 @@
-stickyTests(); lineTests(); penTests(); closeTests(); layoutTests(); monthTests(); gradeTests()
+stickyTests(); lineTests(); penTests(); closeTests(); layoutTests(); monthTests(); gradeTests(); pointerTests()
 finish()

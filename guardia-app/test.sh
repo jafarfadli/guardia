@@ -9,7 +9,7 @@ mkdir -p $build
 source $here/swift-flags.sh $build
 src=$here/Sources
 search=($src/Search/{Match,SearchIndex,Usage}.swift $src/Island/IslandKeys.swift)
-board=($src/NoteStyle.swift $src/Board/{Stickies,NoteLines,BoardLayout,Month}.swift $src/Room/Grade.swift)
+board=($src/NoteStyle.swift $src/Board/{Stickies,NoteLines,BoardLayout,Month}.swift $src/Room/Grade.swift $src/Pointer.swift)
 remote=($src/Remote/*.swift $src/Basics.swift)
 # the first two are timed, so they are optimised
 typeset -A level=(Search -O Board -O Remote -Onone)

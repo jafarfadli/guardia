@@ -9,6 +9,7 @@ Desktop Mac ini adalah satu ruangan yang digambar seperti **komik yang dicetak d
 | Kamar | Satu gambar datar dengan empat suasana yang mengikuti jam: pagi, siang, sore, malam. Di atasnya app menggambar sticky, GitHub, CPU, RAM, dan ping dengan tinta dan cetakan yang sama. Diam total saat tertutup jendela | `wallpaper/`, `guardia-app/Sources/Room/`, `Wallpaper.swift` |
 | Sticky notes | Ditulis langsung di desktop atau dari island | `guardia-app/Sources/Board/` |
 | Maestro dan Maestra | Dua kucing chibi bergaya tinta: Maestro oren yang sibuk, Maestra tuxedo yang pemalas. Tinggal di lantai kamar, di belakang jendela | `pet/`, `guardia-app/Sources/Pet.swift`, `Household.swift` |
+| Kursor | Set Maestro: panah oren belang, kaki kucing untuk tautan, tapak yang membuka dan mengepal saat menyeret, bola benang saat menunggu. Ketik *kursor* di island untuk mematikan atau menyalakan | `cursor/`, `guardia-app/Sources/Pointer.swift` |
 | Island | Kapsul hitam di tengah atas: jam, dengan lagu atau timer di sampingnya. **⌘Space** membukanya untuk mencari aplikasi, file, folder, dan perintah (menggantikan Spotlight), plus Catatan, Laci, Claude Code, VS Code, timer dan alarm, transkrip, catur, dan mode fokus. Gayanya ditulis di [docs/DESIGN-UI.md](docs/DESIGN-UI.md) | `guardia-app/Sources/Island/`, `Search/`, `Launcher.swift` |
 | Tema app | **Guardia Hitam** untuk VS Code, Ghostty, dan Chrome (Chrome dipasang sendiri, lihat di bawah). Spotify dibiarkan asli, karena memang sudah gelap | `dotfiles/` |
 | Ikon app | 29 app (WhatsApp, LINE, Telegram, Discord, Office, VS Code, Chrome, Unity, Blender, Spotify, Roblox, dan lainnya) digambar ulang sebagai kartu kertas bertinta; Dock dikelompokkan: sistem · sosial · kerja · hiburan | `icons/`, `scripts/app-icons.sh` |
@@ -101,6 +102,7 @@ open -g guardia://stop            # hentikan timer dan mode fokus
 open -g guardia://pet/on          # nyalakan Maestro (pet/off untuk mematikan)
 open -g guardia://maestra/on      # nyalakan Maestra (maestra/off untuk mematikan)
 open -g guardia://pet/try/laser   # coba sekarang: laser, claude, meal, feed, chase, groom, swat, plug, nap
+open -g guardia://kursor/off       # kursor macOS kembali (kursor/on untuk Maestro)
 open -g guardia://catatan/baru    # sticky baru di papan (catatan/tutup untuk selesai)
 open -g guardia://kamar/malam     # lihat suasana lain (pagi, siang, sore, malam; guardia://kamar kembali ikut jam)
 open -g guardia://playpause       # play / pause musik
@@ -112,6 +114,7 @@ open -g guardia://status          # tulis keadaan app ke ~/.guardia/status.json
 - **Warna dan font**: edit `design/tokens.json`, lalu jalankan `node scripts/build-themes.mjs && ./install.sh`.
 - **Kamar**: digambar di `wallpaper/src/room.js` (letak barang di `GEOMETRY`, cahaya tiap suasana di `MOODS`). Setelah mengubahnya, `node scripts/render-room.mjs` menulis keempat gambar dan `room.json` yang dipakai app (tambahkan `--preview` untuk hanya melihatnya di `build/preview/`).
 - **Kamar 3D yang lama** (Blender) masih ada di git dengan tag `kamar-3d`.
+- **Kursor**: digambar di `cursor/cursors.js`, lalu `node scripts/render-cursors.mjs maestro` (atau `maestra`, `kertas`) dan pasang Guardia lagi.
 - **Maestro dan Maestra**: pose di `pet/poses.js`, bulu di `pet/cat.js` (`COATS`), lalu `node scripts/render-assets.mjs` (menulis `guardia-app/Resources/pet` dan `.../maestra`).
 
 ## Ikon app
@@ -156,7 +159,7 @@ Untuk kembali: Settings → Appearance → *Reset to default*. Yang berubah hany
 ```sh
 ./uninstall.sh
 ```
-Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpaper lama, dan setelan VS Code, serta menghapus app Guardia. Catatanmu dipindah ke folder `Catatan Guardia` di folder rumah, tidak ikut dihapus. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew (Ghostty dan tiga font) tetap ada; perintah untuk menghapusnya ditampilkan di akhir. Jangan memakai `brew bundle cleanup`: itu menghapus semua paket yang *tidak* ada di `Brewfile`, termasuk milikmu yang lain.
+Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpaper lama, kursor, dan setelan VS Code, serta menghapus app Guardia. Catatanmu dipindah ke folder `Catatan Guardia` di folder rumah, tidak ikut dihapus. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew (Ghostty dan tiga font) tetap ada; perintah untuk menghapusnya ditampilkan di akhir. Jangan memakai `brew bundle cleanup`: itu menghapus semua paket yang *tidak* ada di `Brewfile`, termasuk milikmu yang lain.
 
 ## Catatan teknis
 
@@ -164,6 +167,7 @@ Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpap
 - Tes bagian yang tidak butuh layar (pencarian, tombol, catatan, tata letak papan, warna cetak): `./guardia-app/test.sh`. Gambar setiap keadaan island: `GUARDIA_SNAPSHOT=island build/app/Guardia.app/Contents/MacOS/Guardia --snapshot <folder>` (`room` untuk kamar dan papannya; tanpa itu, semuanya).
 - Command Line Tools di Mac ini menyimpan `usr/include/swift/module.modulemap` lama yang membuat `swiftc` gagal. `guardia-app/build.sh` menyembunyikannya lewat VFS overlay, jadi tidak perlu sudo. Perbaikan permanennya adalah memasang ulang Command Line Tools.
 - Border jendela (JankyBorders), SketchyBar, dan tema kertas yang lama untuk Spotify dan Chrome sudah tidak dipakai; `scripts/retired.sh` melepasnya dan ikut dijalankan oleh `install.sh`. Paketnya boleh dihapus: `brew uninstall borders sketchybar spicetify-cli`.
+- Kursor diganti lewat fungsi internal macOS yang tidak didokumentasikan. Kalau suatu update macOS mematikannya, kursornya kembali ke bawaan. App yang menggambar kursornya sendiri (misalnya game) tidak ikut berubah.
 - Kalau menu bar macOS masih terlihat: System Settings → Control Center → *Automatically hide and show the menu bar* → **Always**.
 - Kamar adalah gambar diam; app hanya mencetak ulang bagian yang berubah (jarum, ping, sticky) dengan rumus warna yang sama di `Room/Grade.swift` dan `wallpaper/src/grade.js`. Tidak ada halaman web yang berjalan.
 - Sesi Claude (untuk reaksi Maestro saat Claude selesai bekerja) dibaca dari `~/.claude/sessions/`, catatan internal Claude Code, bukan format yang dijanjikan. Kalau versi Claude Code berikutnya mengubahnya, reaksi itu berhenti.

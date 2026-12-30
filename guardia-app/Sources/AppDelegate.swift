@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var petOn: Bool { get { prefs.object(forKey: "pet") as? Bool ?? true } set { prefs.set(newValue, forKey: "pet") } }
     private var maestraOn: Bool { get { prefs.object(forKey: "maestra") as? Bool ?? true } set { prefs.set(newValue, forKey: "maestra") } }
+    private var pointerOn: Bool { get { prefs.object(forKey: "pointer") as? Bool ?? true } set { prefs.set(newValue, forKey: "pointer") } }
     private var islandOn: Bool { get { prefs.object(forKey: "island") as? Bool ?? true } set { prefs.set(newValue, forKey: "island") } }
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DesktopPicture.set(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        if args.contains("--restore-pointer") { exit(Pointer.takeAway() ? 0 : 1) }
         if args.contains("--restore-wallpaper") { DesktopPicture.restore(); exit(0) }
         if let i = args.firstIndex(of: "--set-icons"), i + 1 < args.count { exit(AppIcons.apply(args[i + 1]) ? 0 : 1) }
         if let i = args.firstIndex(of: "--restore-icons"), i + 1 < args.count { exit(AppIcons.restore(args[i + 1]) ? 0 : 1) }
@@ -81,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Snapshot.run(into: CommandLine.arguments[i + 1], delegate: self)
             return
         }
+        // one Guardia at a time: a second one draws everything twice, and only the first hears guardia://
+        for other in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "") where other != .current { other.terminate() }
         // kept by the 3D room; nothing asks where the Mac is any more
         for old in ["location", "wallpaper"] { prefs.removeObject(forKey: old) }
         power.start()
@@ -163,6 +167,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if maestraOn { maestra.start() }
         household.mood.lowBattery = !power.state.onAC && power.state.percent <= 20
         household.start()
+        if pointerOn { Pointer.put() }
+        // macOS may draw its own again after these
+        let again: (Notification) -> Void = { [weak self] _ in if self?.pointerOn == true { Pointer.put() } }
+        for n in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] { NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main, using: again) }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: again)
         takeSearchKey()
 
         music.onChange = { [weak self] t, isNew in
@@ -256,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // guardia://focus/25 · guardia://stop · guardia://pet/off · guardia://maestra/on ·
     // guardia://pet/try/chase (claude, meal, groom, swat, plug, laser, nap) · guardia://kamar/malam ·
     // guardia://catatan/baru (tutup, or a sticky's number) · guardia://catur (nyala, mati) ·
-    // guardia://transkrip (nyala, mati, rekam, stop)
+    // guardia://transkrip (nyala, mati, rekam, stop) · guardia://kursor/off
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             let parts = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" })
@@ -277,6 +286,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 switch parts.dropFirst().first {
                 case "on": setMaestra(true)
                 case "off": setMaestra(false)
+                default: break
+                }
+            case "kursor":
+                switch parts.dropFirst().first {
+                case "on", "nyala": setPointer(true)
+                case "off", "mati": setPointer(false)
                 default: break
                 }
             // a time of day to look at (pagi, siang, sore, malam); anything else follows the clock again
@@ -358,6 +373,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return [
             Command(title: "Maestro", subtitle: state(petOn), icon: .cat, keywords: "maestro kucing cat nyala mati sembunyikan", enter: verb(petOn)) { [weak self] in self.map { $0.setPet(!$0.petOn) } },
             Command(title: "Maestra", subtitle: state(maestraOn), icon: .cat, keywords: "maestra kucing cat nyala mati sembunyikan", enter: verb(maestraOn)) { [weak self] in self.map { $0.setMaestra(!$0.maestraOn) } },
+            Command(title: "Kursor Maestro", subtitle: pointerOn ? "Menyala" : "Mati, memakai kursor macOS", icon: .cat, keywords: "kursor maestro cursor pointer panah mouse tetikus nyala mati", enter: verb(pointerOn)) { [weak self] in self.map { $0.setPointer(!$0.pointerOn) } },
             Command(title: "Keluar dari Guardia", subtitle: "Kamar, island, dan kucing berhenti sampai login berikutnya", icon: .stop,
                     keywords: "keluar quit tutup guardia matikan", enter: "Keluar") { [weak self] in self?.quit() },
         ]
@@ -365,6 +381,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setPet(_ on: Bool) { petOn = on; on ? pet.start() : pet.stop() }
     private func setMaestra(_ on: Bool) { maestraOn = on; on ? maestra.start() : maestra.stop() }
+    private func setPointer(_ on: Bool) {
+        let ok = on ? Pointer.put() : Pointer.takeAway()
+        pointerOn = on && ok
+        if !ok { island.showToast(icon: "cat", text: on ? "Kursor tidak bisa diganti: \(Pointer.problem)" : "Kursor kembali setelah kamu logout", seconds: 6) }
+    }
     private func setIsland(_ on: Bool) { islandOn = on; on ? island.start() : island.stop() }
     /// guardia://status writes what each part is doing to ~/.guardia/status.json (for checking from a terminal).
     private func writeStatus() {
@@ -377,10 +398,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 "wallpaper": wallpaper.debugState, "board": board.debugState,
                                 "island": ["running": island.running, "searching": island.searching, "notes": island.editingNotes, "tool": island.tool.map { "\($0)" } ?? "", "resultsMs": island.lastResultsMs], "folders": folderIcons.debugState, "appIcons": iconWatch.debugState,
                                 "focus": focusGuard.on, "timer": focus.running, "chess": ["app": "\(chess.now.phase)", "phase": chess.now.state.phase.rawValue], "transcript": ["app": "\(transcript.now.phase)", "recording": transcript.now.state.since != nil], "alarms": alarms.list.count,
-                                "hotkey": searchKey?.registered ?? false, "hotkeyName": searchKeyName, "search": files.debugState]
+                                "pointer": Pointer.debugState, "hotkey": searchKey?.registered ?? false, "hotkeyName": searchKeyName, "search": files.debugState]
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: dir.appendingPathComponent("status.json")) }
     }
-    private func quit() { board.stopWriting(); island.close(); notes.flush(); NSApp.terminate(nil) }
+    private func quit() { board.stopWriting(); island.close(); notes.flush(); if pointerOn { Pointer.takeAway() }; NSApp.terminate(nil) }
     func applicationWillTerminate(_ note: Notification) { notes.flush() }
 }
 

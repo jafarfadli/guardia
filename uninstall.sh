@@ -14,6 +14,7 @@ for label in id.guardia.app id.kamar.app; do
   rm -f $HOME/Library/LaunchAgents/$label.plist
 done
 pkill -x Guardia 2>/dev/null; pkill -x Kamar 2>/dev/null
+$HOME/Applications/Guardia.app/Contents/MacOS/Guardia --restore-pointer 2>/dev/null
 rm -rf $HOME/Applications/Guardia.app $HOME/Applications/Kamar.app
 
 say "Mengembalikan ⌘Space ke Spotlight"

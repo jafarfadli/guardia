@@ -13,7 +13,7 @@ mkdir -p $app/Contents/MacOS $app/Contents/Resources
 swiftc -O -wmo -num-threads 4 -target arm64-apple-macos26.0 $flags $here/Sources/**/*.swift -o $app/Contents/MacOS/Guardia
 cp $here/Info.plist $app/Contents/Info.plist
 # the room at four times of day, the cats
-cp -R $here/Resources/room $here/Resources/pet $here/Resources/maestra $app/Contents/Resources/
+cp -R $here/Resources/room $here/Resources/pet $here/Resources/maestra $here/Resources/cursor $app/Contents/Resources/
 # the folder drawing, for icons Guardia puts on new folders by itself, with the ink it is drawn with
 mkdir -p $app/Contents/Resources/icons $app/Contents/Resources/wallpaper/{src,fonts}
 cp $root/icons/folder.html $root/icons/folders.js $root/icons/glyphs.js $app/Contents/Resources/icons/
