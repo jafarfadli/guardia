@@ -9,7 +9,7 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -19,6 +19,9 @@
   <key>NSLocationUsageDescription</key><string>Guardia memakai lokasi Mac untuk cuaca di jendela kamar dan posisi matahari. Hanya posisi yang dibulatkan (sekitar 10 km) yang dikirim ke layanan cuaca.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Guardia memakai lokasi Mac untuk cuaca di jendela kamar dan posisi matahari. Hanya posisi yang dibulatkan (sekitar 10 km) yang dikirim ke layanan cuaca.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>Guardia membaca baterai AirPods dan aksesori Bluetooth untuk jarum baterai di kamar.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Supaya file di Desktop bisa dicari dari island dan folder barunya mendapat ikon. Hanya nama file yang dibaca, dan tidak ada yang keluar dari Mac ini.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Supaya file di Documents bisa dicari dari island. Hanya nama file yang dibaca, dan tidak ada yang keluar dari Mac ini.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Supaya file di Downloads bisa dicari dari island. Hanya nama file yang dibaca, dan tidak ada yang keluar dari Mac ini.</string>
   <key>CFBundleURLTypes</key>
   <array><dict><key>CFBundleURLName</key><string>id.guardia.app</string><key>CFBundleURLSchemes</key><array><string>guardia</string></array></dict></array>
 </dict>

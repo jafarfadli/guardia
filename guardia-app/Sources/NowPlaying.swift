@@ -14,13 +14,14 @@ final class NowPlaying {
         var stamp: Date
         var art: CGImage?            // pixel-art cover (16 × 16)
         var artHex: [String]
+        var cover: CGImage? = nil    // the cover itself, small, for the island
         var currentPosition: Double { playing ? min(duration, position + Date().timeIntervalSince(stamp)) : position }
         static func == (a: Track, b: Track) -> Bool { a.id == b.id && a.playing == b.playing && a.title == b.title }
     }
 
     private(set) var track: Track?
     var onChange: ((Track?, _ newTrack: Bool) -> Void)?
-    private var artCache: [String: (CGImage, [String])] = [:]
+    private var artCache: [String: (CGImage, [String], CGImage?)] = [:]
 
     func start() {
         let dnc = DistributedNotificationCenter.default()
@@ -54,7 +55,7 @@ final class NowPlaying {
     private func update(_ t: Track?) {
         let isNew = t?.id != track?.id
         var t = t
-        if let id = t?.id, let cached = artCache[id] { t?.art = cached.0; t?.artHex = cached.1 }
+        if let id = t?.id, let cached = artCache[id] { t?.art = cached.0; t?.artHex = cached.1; t?.cover = cached.2 }
         track = t
         onChange?(t, isNew)
         if let t, t.art == nil, t.source == "Spotify", t.id.hasPrefix("spotify:track:") { fetchArt(for: t.id) }
@@ -116,10 +117,11 @@ final class NowPlaying {
             URLSession.shared.dataTask(with: turl) { data, _, _ in
                 guard let data, let img = NSImage(data: data), let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil),
                       let (pix, hex) = Pixelate.cover(cg, size: 16, colors: 7) else { return }
+                let small = Pixelate.small(cg)
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    self.artCache[id] = (pix, hex)
-                    if self.track?.id == id { self.track?.art = pix; self.track?.artHex = hex; self.onChange?(self.track, false) }
+                    self.artCache[id] = (pix, hex, small)
+                    if self.track?.id == id { self.track?.art = pix; self.track?.artHex = hex; self.track?.cover = small; self.onChange?(self.track, false) }
                 }
             }.resume()
         }.resume()
@@ -129,6 +131,15 @@ final class NowPlaying {
 // A cover shrunk to a few pixels and a short palette, the way people-in-pictures are drawn
 // in the room. k-means on 256 pixels is instant.
 enum Pixelate {
+    /// The cover as it is, 160 pixels wide.
+    static func small(_ img: CGImage, size n: Int = 160) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: n, height: n))
+        return ctx.makeImage()
+    }
+
     static func cover(_ img: CGImage, size n: Int, colors k: Int) -> (CGImage, [String])? {
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }

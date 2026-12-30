@@ -69,7 +69,7 @@ function lum(h) {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-for (const mode of ['light', 'dark']) {
+for (const mode of ['light', 'dark', 'black']) {
   const s = tokens.ui[mode];
   const checks = { text: s.text, textMuted: s.textMuted, accent: s.accent, ...s.syntax };
   const low = Object.entries(checks).map(([k, v]) => [k, contrast(v, s.bg)]).filter(([k, r]) => r < (k === 'comment' ? 3 : 4.5));
@@ -147,19 +147,56 @@ for (const mode of ['light', 'dark']) {
     ],
     semanticHighlighting: true,
   });
-  const dir = 'dotfiles/vscode/kertas-theme';
-  out(`${dir}/themes/kertas-color-theme.json`, JSON.stringify(theme(tokens.ui.light, 'light'), null, 2));
-  out(`${dir}/themes/kertas-malam-color-theme.json`, JSON.stringify(theme(tokens.ui.dark, 'dark'), null, 2));
+  // Black, like the island: hairlines instead of ink outlines, one blue for what is chosen, and the
+  // colours of Xcode's dark editor.
+  const black = (s) => {
+    const t = theme(s, 'dark'), blue = s.accent, over = s.surfaceRaised;
+    Object.assign(t.colors, {
+      'editor.lineHighlightBackground': '#111113', 'editor.selectionBackground': a(blue, '55'), 'editor.inactiveSelectionBackground': a(blue, '2E'),
+      'editorLineNumber.foreground': '#5C5C61', 'editorIndentGuide.background1': '#1E1E20', 'editorIndentGuide.activeBackground1': '#48484A',
+      'editorWidget.border': '#323235', 'editorHoverWidget.border': '#323235', 'editorSuggestWidget.border': '#323235', 'menu.border': '#323235', 'notifications.border': '#323235',
+      'editorSuggestWidget.selectedBackground': a(blue, '66'), 'menu.selectionBackground': blue, 'menu.selectionForeground': '#FFFFFF', 'menu.separatorBackground': '#323235',
+      'editorBracketMatch.border': '#5C5C61', 'widget.shadow': '#000000AA', 'textLink.foreground': '#409CFF', 'textLink.activeForeground': '#7AB8FF',
+      'sideBar.foreground': '#B8B8BD', 'sideBarSectionHeader.border': s.line, 'activityBar.activeBorder': '#00000000', 'activityBar.inactiveForeground': '#6E6E73',
+      'titleBar.activeForeground': s.textMuted, 'titleBar.inactiveForeground': '#6E6E73', 'commandCenter.background': over, 'commandCenter.border': '#00000000',
+      'statusBar.foreground': s.textMuted, 'statusBar.noFolderBackground': s.surface, 'statusBar.debuggingBackground': '#5A3A00', 'statusBar.debuggingForeground': '#FFD08A',
+      'statusBarItem.remoteBackground': s.surface, 'statusBarItem.remoteForeground': s.textMuted, 'statusBarItem.hoverBackground': '#FFFFFF1A',
+      'tab.activeBorderTop': '#00000000', 'tab.inactiveForeground': '#7F7F85', 'tab.hoverForeground': s.text, 'tab.border': s.line,
+      'list.activeSelectionBackground': '#2C2C2F', 'list.inactiveSelectionBackground': '#232326', 'list.hoverBackground': '#18181A', 'list.focusOutline': a(blue, '99'), 'list.highlightForeground': '#7AB8FF',
+      'input.background': over, 'input.border': '#00000000', 'dropdown.border': '#323235', 'focusBorder': a(blue, 'AA'),
+      'button.background': blue, 'button.foreground': '#FFFFFF', 'button.hoverBackground': '#2E96FF', 'button.secondaryBackground': '#2C2C2F', 'button.secondaryHoverBackground': '#3A3A3C',
+      'badge.background': '#3A3A3C', 'badge.foreground': s.text, 'activityBarBadge.background': blue, 'activityBarBadge.foreground': '#FFFFFF',
+      'scrollbarSlider.background': '#FFFFFF1F', 'scrollbarSlider.hoverBackground': '#FFFFFF33', 'scrollbarSlider.activeBackground': '#FFFFFF47',
+      'gitDecoration.modifiedResourceForeground': '#FF9F0A', 'gitDecoration.untrackedResourceForeground': '#30D158', 'gitDecoration.addedResourceForeground': '#30D158', 'gitDecoration.deletedResourceForeground': '#FF6961',
+      'editorGutter.modifiedBackground': '#FF9F0A', 'editorGutter.addedBackground': '#30D158', 'editorGutter.deletedBackground': '#FF6961',
+      'diffEditor.insertedTextBackground': '#30D15826', 'diffEditor.removedTextBackground': '#FF696126', 'diffEditor.insertedLineBackground': '#30D15814', 'diffEditor.removedLineBackground': '#FF696114',
+      'editorError.foreground': '#FF6961', 'editorWarning.foreground': '#FF9F0A', 'editorInfo.foreground': '#409CFF',
+      'editorBracketHighlight.foreground1': s.syntax.operator, 'editorBracketHighlight.foreground2': s.syntax.call, 'editorBracketHighlight.foreground3': s.syntax.function,
+      'terminal.selectionBackground': a(blue, '66'), 'terminalCursor.foreground': s.text, 'panelTitle.activeBorder': s.text, 'editorCursor.foreground': blue,
+      'quickInputList.focusBackground': '#2C2C2F', 'quickInputList.focusForeground': s.text, 'pickerGroup.foreground': s.textMuted, 'pickerGroup.border': s.line,
+      'chat.requestBackground': over, 'chat.requestBorder': s.line, 'sash.hoverBorder': blue, 'progressBar.background': blue,
+    });
+    t.tokenColors = [
+      { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: s.syntax.comment } },
+      ...t.tokenColors.slice(1),
+      { scope: ['meta.function-call entity.name.function', 'support.function', 'entity.name.function.member', 'variable.function'], settings: { foreground: s.syntax.call } },
+      { scope: ['entity.name.type.class', 'entity.name.type.struct', 'entity.name.type.enum', 'entity.name.type.interface', 'entity.name.class'], settings: { foreground: s.syntax.typeName } },
+      { scope: ['entity.other.attribute-name'], settings: { foreground: s.syntax.type, fontStyle: '' } },
+      { scope: ['markup.heading', 'entity.name.section'], settings: { foreground: s.text, fontStyle: 'bold' } },
+    ];
+    t.semanticTokenColors = { 'class.declaration': s.syntax.typeName, 'struct.declaration': s.syntax.typeName, 'interface.declaration': s.syntax.typeName, 'enum.declaration': s.syntax.typeName,
+      'function.declaration': s.syntax.function, 'method.declaration': s.syntax.function, function: s.syntax.call, method: s.syntax.call, property: s.syntax.property, parameter: s.text, variable: s.text };
+    return t;
+  };
+  const dir = 'dotfiles/vscode/guardia-theme', b = tokens.ui.black;
+  out(`${dir}/themes/guardia-hitam-color-theme.json`, JSON.stringify(black(b), null, 2));
   out(`${dir}/package.json`, JSON.stringify({
-    name: 'kertas-theme', displayName: 'Kertas', description: 'Ink on old paper: the Guardia desktop theme.', version: '1.0.0', publisher: 'guardia', license: 'MIT',
+    name: 'guardia-theme', displayName: b.name, description: 'Black, like the Guardia island.', version: '1.0.0', publisher: 'guardia', license: 'MIT',
     engines: { vscode: '^1.80.0' }, categories: ['Themes'],
     repository: { type: 'git', url: 'https://example.invalid/guardia' },
-    contributes: { themes: [
-      { label: 'Kertas', uiTheme: 'vs', path: './themes/kertas-color-theme.json' },
-      { label: 'Kertas Malam', uiTheme: 'vs-dark', path: './themes/kertas-malam-color-theme.json' },
-    ] },
+    contributes: { themes: [{ label: b.name, uiTheme: 'vs-dark', path: './themes/guardia-hitam-color-theme.json' }] },
   }, null, 2));
-  out(`${dir}/README.md`, '# Kertas\n\nInk on old paper. Light: **Kertas**, dark: **Kertas Malam**. Generated from `design/tokens.json`.\n');
+  out(`${dir}/README.md`, `# ${b.name}\n\nBlack, with the colours of Xcode's dark editor. Generated from \`design/tokens.json\` (\`ui.black\`).\n`);
   out(`${dir}/LICENSE`, 'MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software, to deal in it without restriction.\n');
 }
 
@@ -171,8 +208,7 @@ for (const mode of ['light', 'dark']) {
     `cursor-color = ${s.accent.slice(1)}`, `cursor-text = ${s.surfaceRaised.slice(1)}`,
     `selection-background = ${s.selection.slice(1)}`, `selection-foreground = ${s.text.slice(1)}`,
   ].join('\n') + '\n';
-  out('dotfiles/ghostty/themes/Kertas', gh(tokens.ui.light));
-  out('dotfiles/ghostty/themes/Kertas Malam', gh(tokens.ui.dark));
+  out(`dotfiles/ghostty/themes/${tokens.ui.black.name}`, gh({ ...tokens.ui.black, selection: '#1F4A7A' }));
 }
 
 // ---------------------------------------------------------------- Spicetify (Spotify)

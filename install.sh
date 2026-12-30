@@ -31,7 +31,7 @@ brew trust --formula felixkratz/formulae/borders >/dev/null 2>&1 || true
 brew bundle --file="$ROOT/Brewfile" --no-upgrade
 
 # ------------------------------------------------------------------ 2. the Guardia app
-say "Membangun app Guardia (wallpaper hidup, dynamic island, Maestro)"
+say "Membangun app Guardia (wallpaper hidup, island, kucing)"
 "$ROOT/guardia-app/build.sh"
 mkdir -p $HOME/Applications
 # stop the agent first, or launchd relaunches Guardia mid-copy and macOS locks the bundle
@@ -94,6 +94,9 @@ osascript -e 'tell application "System Events" to tell dock preferences to set a
 osascript -e 'tell application "System Events" to tell dock preferences to set autohide menu bar to true' >/dev/null 2>&1 || true
 killall SystemUIServer 2>/dev/null || true
 
+say "Menukar ⌘Space: sekarang membuka island, Spotlight pindah ke ⌃Space"
+"$ROOT/scripts/spotlight-key.sh" swap || note "Gagal; island tetap bisa dibuka dengan ⌃Space atau klik."
+
 # ------------------------------------------------------------------ 5. window borders
 say "Menyalakan JankyBorders"
 brew services restart felixkratz/formulae/borders >/dev/null
@@ -124,12 +127,13 @@ $HOME/Applications/Guardia.app/Contents/MacOS/Guardia --set-wallpaper $ROOT/dotf
 # ------------------------------------------------------------------ 7. VS Code
 CODE="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
 if [[ -x $CODE ]]; then
-  say "Memasang tema Kertas untuk VS Code"
+  say "Memasang tema Guardia Hitam untuk VS Code"
   mkdir -p $ROOT/build
-  (cd $ROOT/dotfiles/vscode/kertas-theme && npx --yes @vscode/vsce@3 package --allow-missing-repository --skip-license -o $ROOT/build/kertas.vsix >/dev/null)
-  "$CODE" --uninstall-extension kamar.kertas-theme >/dev/null 2>&1 || true   # the theme's old publisher
-  "$CODE" --install-extension $ROOT/build/kertas.vsix --force >/dev/null
+  (cd $ROOT/dotfiles/vscode/guardia-theme && npx --yes @vscode/vsce@3 package --allow-missing-repository --skip-license -o $ROOT/build/guardia-theme.vsix >/dev/null)
+  "$CODE" --install-extension $ROOT/build/guardia-theme.vsix --force >/dev/null
   node $ROOT/scripts/vscode-settings.mjs apply
+  # the paper themes this one replaces
+  for old in guardia.kertas-theme kamar.kertas-theme; do "$CODE" --uninstall-extension $old >/dev/null 2>&1 || true; done
 fi
 
 # ------------------------------------------------------------------ 8. Spotify
@@ -148,5 +152,5 @@ fi
 say "Selesai."
 note "Chrome: buka chrome://extensions, nyalakan Developer mode, Load unpacked, pilih:"
 note "  $ROOT/dotfiles/chrome/kertas-theme"
-note "Terminal baru: buka Ghostty (tema Kertas sudah terpasang)."
+note "Terminal baru: buka Ghostty (tema Guardia Hitam sudah terpasang)."
 note "Batalkan semua: $ROOT/uninstall.sh"

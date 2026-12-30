@@ -11,18 +11,32 @@ enum Snapshot {
         let out = URL(fileURLWithPath: dir)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let isl = delegate.island
+        IslandRoot.still = true
         let fake = NowPlaying.Track(source: "Spotify", id: "x", title: "Sampai Jadi Debu", artist: "Banda Neira", playing: true,
                                     duration: 236, position: 81, stamp: Date(), art: nil, artHex: [])
-        func shot(_ name: String, setup: () -> Void) {
-            setup()
-            let s = isl.targetSize()
-            let v = isl.view
-            v.frame = CGRect(x: 0, y: 0, width: s.width + 12, height: s.height + 6)
-            v.appearance = NSAppearance(named: name.hasSuffix("dark") ? .darkAqua : .aqua)
-            guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
-            v.cacheDisplay(in: v.bounds, to: rep) // first pass places the search field
-            v.cacheDisplay(in: v.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("island-\(name).png"))
+        // files of nobody: what the search shows here is made up
+        let home = NSHomeDirectory(), now = Date().timeIntervalSinceReferenceDate, ix = SearchIndex()
+        ix.put(home, ["Documents", "Downloads", "Desktop", "Koding"].map { .init(name: $0, enters: true, modified: now) })
+        ix.put(home + "/Documents", [.init(name: "TA", enters: true, modified: now), .init(name: "worksheet praktikum.docx", enters: false, modified: now - 3 * 86400)])
+        ix.put(home + "/Documents/TA", [.init(name: "Laporan TA bab 3.docx", enters: false, modified: now - 86400), .init(name: "Laporan TA bab 2.docx", enters: false, modified: now - 9 * 86400)])
+        ix.put(home + "/Downloads", [.init(name: "laporan praktikum.pdf", enters: false, modified: now - 18 * 86400), .init(name: "data laporan.xlsx", enters: false, modified: now - 40 * 86400)])
+        ix.put(home + "/Desktop", [.init(name: "Laporan KP", enters: true, modified: now - 56 * 86400)])
+        ix.put(home + "/Koding", [.init(name: "workshop-ui", enters: true, modified: now)])
+        delegate.launcher.index = ix
+        delegate.launcher.usage = Usage(file: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-usage.json"))
+        let found = DispatchSemaphore(value: 0)
+        delegate.apps.reload { found.signal() }
+        while found.wait(timeout: .now()) != .success { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        delegate.launcher.apps = delegate.apps
+
+        // each state on the grey of a window, so the black edge and its shadow can be seen
+        func shot(_ name: String, _ p: IslandController.Preview = .init()) {
+            guard let rep = isl.picture(p), let cg = rep.cgImage else { return }
+            guard let ctx = CGContext(data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            ctx.setFillColor(NSColor(white: 0.62, alpha: 1).cgColor); ctx.fill(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            guard let img = ctx.makeImage() else { return }
+            try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("island-\(name).png"))
         }
         // a pixel cover made from a generated gradient, to exercise the pixelation path
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -32,42 +46,45 @@ enum Snapshot {
         g.setFillColor(NSColor.black.cgColor); g.fill(CGRect(x: 0, y: 0, width: 64, height: 18))
         var track = fake
         if let (pix, hex) = Pixelate.cover(g.makeImage()!, size: 16, colors: 6) { track.art = pix; track.artHex = hex }
+        track.cover = Pixelate.small(g.makeImage()!)
 
-        shot("status") { isl.nowPlaying = nil }
-        shot("status-dark") {}
-        shot("status-music") { isl.nowPlaying = track }
-        shot("music-open") { isl.view.peek = true }
-        shot("music-open-dark") {}
-        isl.view.peek = false
+        isl.nowPlaying = nil
+        shot("status")
+        shot("status-hover", .init(hover: true))
+        isl.nowPlaying = track
+        shot("status-music")
+        shot("music", .init(hover: true))
+        shot("home-music", .init(search: ""))
         delegate.focus.start(minutes: 25)
-        shot("status-timer") { isl.nowPlaying = nil }
+        shot("status-both")
+        shot("home-both", .init(search: "", selected: 2))
+        isl.nowPlaying = nil
+        shot("status-timer")
+        shot("timer", .init(hover: true))
+        shot("home-timer", .init(search: ""))
         delegate.focus.stop()
-        shot("drop") { isl.view.dropping = 2 }
-        isl.view.dropping = 0
-        shot("status-shelf") { isl.nowPlaying = nil }
-        shot("toast-shelf") { isl.showToast(icon: "tray", text: "2 file masuk laci", expand: true) }
-        shot("status-toast") { isl.showToast(icon: "plug", text: "Ngecas · 82%") }
-        isl.view.toast = nil
-        shot("search") { isl.previewSearch("") }
-        shot("search-dark") {}
-        shot("search-code") { isl.previewSearch("", list: .code) }
-        shot("search-newfolder") { isl.previewSearch("proyek-baru", list: .newFolder) }
-        shot("search-photos") { isl.previewSearch("", list: .photos) }
-        shot("search-claude") { isl.previewSearch("", list: .claude) }
-        shot("search-timer") { isl.previewSearch("", list: .timer) }
-        shot("search-timer-typed") { isl.previewSearch("10 masak", list: .timer) }
-        shot("search-alarm") { isl.previewSearch("7.30 bangun", list: .alarm) }
-        shot("search-focus") { isl.previewSearch("", list: .focus) }
-        shot("search-project") { isl.previewSearch("seoul") }
-        shot("search-music") { isl.previewSearch("putar sheila on 7") }
-        shot("search-switches") { isl.previewSearch("maes") }
-        shot("search-shelf") { isl.previewSearch("", list: .shelf) }
-        isl.endPreviewSearch()
-        shot("notes") { isl.previewNotes("# {kuning}besok\n- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!\n- beli {biru tebal}kopi{/} dan {garis}gula\n- {hijau kotak}telpon ibu\nx bayar listrik\n{cetak besar}UTS {pink}JUMAT") }
-        shot("notes-empty") { isl.previewNotes("") }
-        isl.previewNotes(nil)
-        shot("ring") { isl.ring(title: "Alarm 07.30", subtitle: "bangun", action: ("tunda 5 menit", {}), dismiss: {}) }
+        shot("home", .init(search: ""))
+        shot("drop", .init(dropping: 2))
+        shot("dragging", .init(search: "laporan", dragging: true))
+        shot("search-files", .init(search: "laporan"))
+        shot("search-mixed", .init(search: "wo"))
+        shot("search-note", .init(search: "beli susu"))
+        shot("search-timer", .init(search: "timer 10 masak"))
+        shot("search-many", .init(search: "a", selected: 6))
+        shot("search-music", .init(search: "putar sheila on 7"))
+        shot("search-switches", .init(search: "maes"))
+        for (name, list, text) in [("claude", Launcher.List.claude, ""), ("code", .code, ""), ("newfolder", .newFolder, "proyek-baru"), ("photos", .photos, ""), ("timer", .timer, ""),
+                                   ("alarm", .alarm, ""), ("alarm-typed", .alarm, "7.30 bangun"), ("focus", .focus, ""), ("shelf", .shelf, "")] {
+            shot("list-" + name, .init(search: text, list: list))
+        }
+        shot("notes", .init(notes: "# {kuning}besok\n- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!\n- beli {biru tebal}kopi{/} dan {garis}gula\n- {hijau kotak}telpon ibu\nx bayar listrik\n{cetak besar}UTS {pink}JUMAT"))
+        shot("notes-empty", .init(notes: ""))
+        isl.ring(title: "Alarm 07.30", subtitle: "bangun", action: ("tunda 5 menit", {}), dismiss: {})
+        shot("ring")
         isl.endRing()
+        isl.showToast(icon: "tray", text: "2 file masuk Laci", expand: true); shot("toast")
+        isl.showToast(icon: "plug", text: "Ngecas · 82%"); shot("status-toast")
+        if ProcessInfo.processInfo.environment["GUARDIA_SNAPSHOT_ISLAND"] != nil { exit(0) }
 
         // the cats: one frame from each animation on paper, to check how the sheets are sliced
         let picks = [("idle", 0), ("walk", 6), ("tap", 1), ("purr", 3), ("sleep", 0), ("stretch", 5), ("dangle", 2), ("swipe", 3),

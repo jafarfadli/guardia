@@ -137,45 +137,45 @@ enum NoteStyle {
     }
 
     // ------------------------------------------------------------------ the page in the island
-    /// Ink for each chalk on paper (the chalk itself is too pale there).
-    static func ink(_ colour: String?, _ sc: Scheme) -> NSColor {
+    /// Each chalk as it shows on the black page.
+    static func ink(_ colour: String?) -> NSColor {
         switch colour {
-        case "kuning": return Theme.mustard
-        case "pink": return NSColor(srgbRed: 0.78, green: 0.33, blue: 0.48, alpha: 1)
-        case "biru": return NSColor(srgbRed: 0.22, green: 0.45, blue: 0.70, alpha: 1)
-        case "hijau": return NSColor(srgbRed: 0.27, green: 0.55, blue: 0.33, alpha: 1)
-        default: return sc.ink
+        case "kuning": return NSColor(srgbRed: 1, green: 0.84, blue: 0.04, alpha: 1)
+        case "pink": return NSColor(srgbRed: 1, green: 0.48, blue: 0.70, alpha: 1)
+        case "biru": return NSColor(srgbRed: 0.39, green: 0.76, blue: 1, alpha: 1)
+        case "hijau": return NSColor(srgbRed: 0.30, green: 0.85, blue: 0.44, alpha: 1)
+        default: return UI.nsText
         }
     }
 
-    static func font(_ tags: [String], base: CGFloat = 15) -> NSFont {
+    static func font(_ tags: [String], base: CGFloat = 14.5) -> NSFont {
         let size = base * (tags.contains("besar") ? 1.22 : tags.contains("kecil") ? 0.82 : 1)
-        if tags.contains("cetak") { return NSFont(name: "AlfaSlabOne-Regular", size: size * 0.92) ?? NSFont(name: "Rockwell-Bold", size: size) ?? Ink.font(size, weight: .black) }
-        return Ink.font(size, weight: tags.contains("tebal") ? .heavy : .semibold)
+        if tags.contains("cetak") { return NSFont(name: "AlfaSlabOne-Regular", size: size * 0.92) ?? NSFont(name: "Rockwell-Bold", size: size) ?? .systemFont(ofSize: size, weight: .black) }
+        return .systemFont(ofSize: size, weight: tags.contains("tebal") ? .bold : .regular)
     }
 
     /// Gives the text on the page the look its codes ask for; the codes themselves small and faint.
-    static func paint(_ tv: NSTextView, _ sc: Scheme) {
+    static func paint(_ tv: NSTextView) {
         guard let store = tv.textStorage else { return }
         let s = tv.string as NSString, all = NSRange(location: 0, length: s.length)
         let para = tv.defaultParagraphStyle ?? .default
-        let plain: [NSAttributedString.Key: Any] = [.font: font([]), .foregroundColor: sc.ink, .paragraphStyle: para]
+        let plain: [NSAttributedString.Key: Any] = [.font: font([]), .foregroundColor: UI.nsText, .paragraphStyle: para]
         store.beginEditing()
         store.setAttributes(plain, range: all)
         for line in lines(s, all) {
             var at = line.location, t: [String] = []
             func look(_ r: NSRange) {
                 guard r.length > 0, !t.isEmpty else { return }
-                var a: [NSAttributedString.Key: Any] = [.font: font(t), .foregroundColor: ink(t.first { colours.contains($0) }, sc), .paragraphStyle: para]
+                var a: [NSAttributedString.Key: Any] = [.font: font(t), .foregroundColor: ink(t.first { colours.contains($0) }), .paragraphStyle: para]
                 if t.contains("garis") { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                 if t.contains("coret") { a[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-                if t.contains("lingkar") { a[.backgroundColor] = Theme.mustard.withAlphaComponent(0.2) }
-                if t.contains("kotak") { a[.backgroundColor] = Theme.teal.withAlphaComponent(0.18) }
+                if t.contains("lingkar") { a[.backgroundColor] = NSColor.white.withAlphaComponent(0.16) }
+                if t.contains("kotak") { a[.backgroundColor] = NSColor.white.withAlphaComponent(0.10) }
                 store.setAttributes(a, range: r)
             }
             for m in marks(s, in: line) {
                 look(NSRange(location: at, length: m.range.location - at))
-                store.setAttributes([.font: Ink.font(10.5, weight: .medium), .foregroundColor: sc.inkSoft.withAlphaComponent(0.6), .paragraphStyle: para], range: m.range)
+                store.setAttributes([.font: NSFont.systemFont(ofSize: 10.5), .foregroundColor: UI.nsSoft.withAlphaComponent(0.45), .paragraphStyle: para], range: m.range)
                 t = m.tags; at = NSMaxRange(m.range)
             }
             look(NSRange(location: at, length: NSMaxRange(line) - at))

@@ -27,8 +27,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let load = SystemLoad()
     let batteries = Batteries()
     let weather = Weather()
+    // every app and file by name, for the island
+    let index = SearchIndex()
+    let apps = AppList()
+    lazy var files = IndexWatcher(index: index, apps: apps)
     lazy var launcher = Launcher(music: music, timer: focus, alarms: alarms, focus: focusGuard, pet: pet)
     private var searchKey: Hotkey?
+    private var searchKeyName = ""
     private var iconCheck: Timer?
     private let prefs = UserDefaults.standard
 
@@ -49,8 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             island.timer = focus
             island.launcher = launcher
-            island.notes = notes
-            launcher.notes = notes
+            // notes of its own too: closing the notes page saves it, and here the page is made up
+            let page = Notes(file: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot/notes.txt"))
+            island.notes = page
+            launcher.notes = page
             launcher.photos = photos
             launcher.switches = { [weak self] in self?.switches() ?? [] }
             // a drawer of its own, so the snapshot never touches the real Laci
@@ -78,11 +85,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.switches = { [weak self] in self?.switches() ?? [] }
         island.shelf = shelf
         launcher.shelf = shelf
-        shelf.onChange = { [weak self] in
-            guard let self else { return }
-            if self.island.searching { self.island.updateResults() }
-            self.island.refresh()
-        }
+        shelf.onChange = { [weak self] in self?.island.rowsChanged() }
+        launcher.index = index
+        launcher.apps = apps
+        launcher.refused = { [weak self] in self?.files.refused ?? [] }
+        launcher.waiting = { [weak self] in self?.files.waiting ?? [] }
+        launcher.onNoted = { [weak self] in self?.island.showToast(icon: "note", text: "Dicatat di papan", seconds: 2) }
+        files.start()
         startWidgets()
         launcher.fill = { [weak self] t in self?.island.fill(t) }
         island.actions = (
@@ -102,19 +111,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alarms.onMissed = { [weak self] a in self?.island.showToast(icon: "bell", text: "Alarm \(Alarms.clock(a.date)) terlewat saat Mac tidur", seconds: 8) }
         alarms.onChange = { [weak self] in self?.island.refresh() }
         alarms.start()
-        // no menu of its own: a right click opens the search too
-        island.onMenu = { [weak self] _, _ in self?.openSearch() }
+        // no menu of its own: a right click opens the island too
+        island.onMenu = { [weak self] in self?.openSearch() }
         if islandOn { island.start() }
         if petOn { pet.start() }
         if maestraOn { maestra.start() }
         household.mood.lowBattery = !power.state.onAC && power.state.percent <= 20
         household.start()
         wallpaper.onThunder = { [weak self] in self?.household.thunder() }
-        // ⌃Space opens (and closes) the island's search from anywhere, full-screen apps too
-        searchKey = Hotkey(keyCode: kVK_Space, modifiers: controlKey, id: 1) { [weak self] in
-            guard let self else { return }
-            if self.island.searching { self.island.closeSearch() } else { self.openSearch() }
-        }
+        takeSearchKey()
 
         var lastArt = 0
         music.onChange = { [weak self] t, isNew in
@@ -136,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if new.onAC && !old.onAC { self.island.showToast(icon: "plug", text: "Ngecas · \(new.percent)%"); self.household.plugged() }
             if !new.onAC && new.percent <= 15 && old.percent > 15 { self.island.showToast(icon: "low", text: "Baterai tinggal \(new.percent)%", seconds: 5) }
         }
-        focus.onChange = { [weak self] in self?.island.refresh() }
+        focus.onChange = { [weak self] in self?.island.rowsChanged() }
         focus.onFinish = { [weak self] kind, name in
             guard let self else { return }
             switch kind {
@@ -164,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let checkIcons = { [weak self] in
             let lost = AppIcons.missing().filter { (try? FileManager.default.attributesOfItem(atPath: $0.app))?[.ownerAccountID] as? NSNumber != NSNumber(value: getuid()) }
             guard let self, !lost.isEmpty else { return }
-            self.island.showToast(icon: "cat", text: "\(lost.count) ikon app hilang setelah update · klik island → Pasang ulang ikon", seconds: 8)
+            self.island.showToast(icon: "cat", text: "\(lost.count) ikon app hilang setelah update · buka island, ketik “ikon”", seconds: 8)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: checkIcons)
         folderIcons.start()
@@ -177,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         widgets.wallpaper = wallpaper
         notes.onChange = { [weak self] t in self?.widgets.set("notes", t) }
         widgets.set("notes", notes.text)
-        let frames = { (urls: [String?]) -> [Any] in urls.map { $0 ?? NSNull() } }
+        let frames = { (urls: [String?]) -> [Any] in urls.map { $0 as Any? ?? NSNull() } }
         photos.onChange = { [weak self] urls in self?.widgets.set("photos", frames(urls)) }
         widgets.set("photos", frames(photos.urls))
         net.onChange = { [weak self] p in self?.widgets.set("net", p) }
@@ -234,7 +239,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch parts.first {
             case "focus": focusGuard.begin(minutes: Int(parts.dropFirst().first ?? "25") ?? 25)
             case "stop": launcher.stopTimer()
-            case "search": openSearch()
+            case "search": openSearch(parts.dropFirst().joined(separator: "/"))
+            // after scripts/spotlight-key.sh changed who has ⌘Space
+            case "keys": takeSearchKey()
             case "pet":
                 switch parts.dropFirst().first {
                 case "on": setPet(true)
@@ -259,6 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "island":
                 switch parts.dropFirst().first {
                 case "off": setIsland(false)
+                case "close": island.closeSearch(); island.closeNotes()
+                case "notes": island.openNotes()
                 default: setIsland(true)
                 }
             case "playpause": music.playPause()
@@ -277,21 +286,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func openSearch() {
+    private func openSearch(_ text: String = "") {
         if !islandOn { setIsland(true) }
-        island.openSearch()
+        island.openSearch(text)
+    }
+
+    /// ⌘Space opens (and closes) the island from anywhere, full-screen apps too. While Spotlight has
+    /// it, ⌃Space does, and the island says so once.
+    private func takeSearchKey() {
+        let taken = Hotkey.takenBySystem(keyCode: kVK_Space, modifiers: cmdKey)
+        searchKey = nil
+        searchKey = Hotkey(keyCode: kVK_Space, modifiers: taken ? controlKey : cmdKey, id: 1) { [weak self] in
+            guard let self else { return }
+            if self.island.searching { self.island.closeSearch() } else if self.island.editingNotes { self.island.closeNotes() } else { self.openSearch() }
+        }
+        searchKeyName = taken ? "⌃Space" : "⌘Space"
+        if taken || searchKey?.registered != true, !prefs.bool(forKey: "saidKeyTaken") {
+            prefs.set(true, forKey: "saidKeyTaken")
+            island.showToast(icon: "key", text: searchKey?.registered == true ? "⌘Space masih dipakai Spotlight · tekan ⌃Space" : "Pintasan dipakai app lain · klik island", seconds: 10)
+        } else if !taken { prefs.removeObject(forKey: "saidKeyTaken") }
     }
 
     /// The switches the menu bar used to hold, as rows in the island's search.
     private func switches() -> [Command] {
-        let state = { (on: Bool) in on ? "menyala · klik untuk mematikan" : "mati · klik untuk menyalakan" }
+        let state = { (on: Bool) in on ? "Menyala" : "Mati" }, verb = { (on: Bool) in on ? "Matikan" : "Nyalakan" }
         return [
-            Command(title: "Maestro", subtitle: state(petOn), icon: .cat, keywords: "maestro kucing cat nyala mati sembunyikan") { [weak self] in self.map { $0.setPet(!$0.petOn) } },
-            Command(title: "Maestra", subtitle: state(maestraOn), icon: .cat, keywords: "maestra kucing cat nyala mati sembunyikan") { [weak self] in self.map { $0.setMaestra(!$0.maestraOn) } },
-            Command(title: "Wallpaper hidup", subtitle: wallpaperOn ? "menyala · klik untuk membekukan jadi gambar diam" : "beku · klik untuk menghidupkan lagi", icon: .home,
-                    keywords: "wallpaper kamar hidup beku diam hemat") { [weak self] in self.map { $0.setWallpaper(!$0.wallpaperOn) } },
-            Command(title: "Keluar dari Guardia", subtitle: "kamar, island, dan kucing berhenti sampai login berikutnya", icon: .stop,
-                    keywords: "keluar quit tutup guardia matikan") { [weak self] in self?.quit() },
+            Command(title: "Maestro", subtitle: state(petOn), icon: .cat, keywords: "maestro kucing cat nyala mati sembunyikan", enter: verb(petOn)) { [weak self] in self.map { $0.setPet(!$0.petOn) } },
+            Command(title: "Maestra", subtitle: state(maestraOn), icon: .cat, keywords: "maestra kucing cat nyala mati sembunyikan", enter: verb(maestraOn)) { [weak self] in self.map { $0.setMaestra(!$0.maestraOn) } },
+            Command(title: "Wallpaper hidup", subtitle: wallpaperOn ? "Menyala" : "Beku jadi gambar diam", icon: .home,
+                    keywords: "wallpaper kamar hidup beku diam hemat", enter: wallpaperOn ? "Bekukan" : "Hidupkan") { [weak self] in self.map { $0.setWallpaper(!$0.wallpaperOn) } },
+            Command(title: "Keluar dari Guardia", subtitle: "Kamar, island, dan kucing berhenti sampai login berikutnya", icon: .stop,
+                    keywords: "keluar quit tutup guardia matikan", enter: "Keluar") { [weak self] in self?.quit() },
         ]
     }
 
@@ -313,9 +338,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                 "household": household.debugState.merging(["mood": ["rain": mood.rain, "music": mood.music, "lowBattery": mood.lowBattery,
                                                                                       "hot": mood.hot, "claude": mood.claude]]) { a, _ in a },
                                 "wallpaper": wallpaper.debugState,
-                                "island": ["running": island.running, "searching": island.searching, "notes": island.editingNotes], "folders": folderIcons.debugState, "appIcons": iconWatch.debugState,
+                                "island": ["running": island.running, "searching": island.searching, "notes": island.editingNotes, "resultsMs": island.lastResultsMs], "folders": folderIcons.debugState, "appIcons": iconWatch.debugState,
                                 "focus": focusGuard.on, "timer": focus.running, "alarms": alarms.list.count,
-                                "widgets": widgets.debugState, "load": load.debug, "weather": weather.debug, "hotkey": searchKey?.registered ?? false]
+                                "widgets": widgets.debugState, "load": load.debug, "weather": weather.debug, "hotkey": searchKey?.registered ?? false, "hotkeyName": searchKeyName, "search": files.debugState]
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: dir.appendingPathComponent("status.json")) }
     }
     private func quit() { notes.flush(); NSApp.terminate(nil) }

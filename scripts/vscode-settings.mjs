@@ -1,4 +1,4 @@
-// Applies (or restores) the Kertas settings in VS Code's user settings.json.
+// Applies (or restores) the black theme and the font in VS Code's user settings.json.
 // usage: node scripts/vscode-settings.mjs apply|restore
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -8,10 +8,10 @@ const file = join(homedir(), 'Library/Application Support/Code/User/settings.jso
 const backup = join(homedir(), '.guardia/backup/vscode-settings.json');
 const MONO = "'FantasqueSansM Nerd Font Mono', Menlo, monospace";
 const WANT = {
-  'window.autoDetectColorScheme': true,
-  'workbench.preferredLightColorTheme': 'Kertas',
-  'workbench.preferredDarkColorTheme': 'Kertas Malam',
-  'workbench.colorTheme': 'Kertas Malam',
+  'window.autoDetectColorScheme': false,          // black by day too
+  'workbench.preferredLightColorTheme': 'Guardia Hitam',
+  'workbench.preferredDarkColorTheme': 'Guardia Hitam',
+  'workbench.colorTheme': 'Guardia Hitam',
   'editor.fontFamily': MONO,
   'terminal.integrated.fontFamily': MONO,
 };
@@ -37,7 +37,7 @@ if (mode === 'apply') {
   }
   Object.assign(settings, WANT);
   write(settings);
-  console.log('VS Code: Kertas / Kertas Malam aktif (ikut mode terang/gelap macOS)');
+  console.log('VS Code: Guardia Hitam aktif');
 } else if (mode === 'restore') {
   if (!existsSync(backup)) { console.log('VS Code: tidak ada cadangan, dilewati'); process.exit(0); }
   const old = JSON.parse(readFileSync(backup, 'utf8'));

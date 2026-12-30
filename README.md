@@ -8,36 +8,41 @@ Desktop Mac ini sekarang adalah satu ruangan yang digambar seperti **komik yang 
 |---|---|---|
 | Wallpaper hidup | Ruangan 3D yang dirender di **Blender** dengan shading cel (5 tingkat cahaya), garis tinta Freestyle yang dicetak paling akhir (tidak tertutup kabut berkas cahaya), dan grade cetak pudar. Ada 42 gambar sepanjang hari: pagi cahaya dingin dari jendela timur, sore berkas sinar matahari masuk lewat jendela sampai ke karpet dengan debu berkilau di dalamnya, malam lampu belajar yang berpendar dan lampu tumblr. Ditambah 6 gambar mendung untuk hari berawan atau hujan: tanpa berkas cahaya, ruangan sejuk. Kalender sobek (lengkap dengan pasaran Jawa), sampul lagu Spotify, foto-foto di rak, dan widget-widget kamar dicetak live di atasnya (lihat **Kamar** di bawah) | `blender/`, `wallpaper/` |
 | Maestro dan Maestra | Dua kucing chibi bergaya tinta: Maestro oren yang sibuk, Maestra tuxedo yang pemalas. Jalan-jalan di lantai di setiap desktop (disembunyikan saat ada app layar penuh di depan), ikut suasana (hujan, musik, baterai, Mac panas, Claude bekerja), main berdua, naik ke atas jendela. Saat mode fokus, Maestro menjaga Chrome | `pet/`, `guardia-app/Sources/Pet.swift`, `Household.swift` |
-| Dynamic island | Tab kertas di tengah atas: jam, dengan lagu atau timer di sampingnya; baterai hanya muncul saat tinggal ≤20% dan tidak dicas. Klik untuk membuka menu dan pencarian: Claude Code, Catatan, Rak foto, VS Code, Spotify, Timer, Alarm, Mode fokus | `guardia-app/Sources/Island.swift`, `Launcher.swift` |
+| Island | Kapsul hitam di tengah atas: jam, dengan lagu atau timer di sampingnya. **⌘Space** membukanya untuk mencari aplikasi, file, folder, dan perintah (menggantikan Spotlight), plus Catatan, Laci, Claude Code, VS Code, Timer, Alarm, Fokus. Gayanya ditulis di [docs/DESIGN-UI.md](docs/DESIGN-UI.md) | `guardia-app/Sources/Island/`, `Search/`, `Launcher.swift` |
 | Border jendela | Garis tinta di jendela aktif, garis pudar di jendela lain (JankyBorders) | `dotfiles/borders/` |
-| Tema app | VS Code (Kertas / Kertas Malam), Ghostty, Spotify (Spicetify), Chrome | `dotfiles/` |
+| Tema app | **Guardia Hitam** untuk VS Code dan Ghostty; tema kertas untuk Spotify (Spicetify) dan Chrome | `dotfiles/` |
 | Ikon app | 29 app (WhatsApp, LINE, Telegram, Discord, Office, VS Code, Chrome, Unity, Blender, Spotify, Roblox, dan lainnya) digambar ulang sebagai kartu kertas bertinta; Dock dikelompokkan: sistem · sosial · kerja · hiburan | `icons/`, `scripts/app-icons.sh` |
 
 Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tokens.json).
 
 ## Cara pakai
 
-**Island**
-- Dalam keadaan kecil, island menampilkan jam. Lagu yang diputar atau timer yang berjalan muncul di sampingnya. Baterai Mac baru ikut tampil saat tinggal 20% atau kurang dan tidak sedang dicas (selebihnya baterai ada di jarum di kamar).
-- Arahkan kursor ke island saat lagu diputar untuk kontrol lagu, atau saat timer berjalan untuk tombol berhenti.
-- **⌃Space** (Control + Spasi) dari mana saja, termasuk dari aplikasi layar penuh, membuka menu island; tekan lagi atau Esc untuk menutup.
-- Saat island tertutup jendela atau kamu di layar penuh, **dorong kursor ke tepi atas tengah layar**: island maju ke depan selama kursor di sana.
-- **Klik island** untuk membuka menu. Pilih dengan ↑↓ lalu Enter, atau langsung ketik untuk mencari. Esc untuk kembali atau menutup. Setiap menu menanyakan satu hal saja:
-  - **Claude Code** → pilih folder di `~/Koding` (atau Home). Terminal Ghostty baru terbuka dan langsung menjalankan `claude`.
-  - **Catatan** → halaman bergaris untuk menulis catatan. Satu baris satu poin. Awali dengan `- ` untuk butir, `x ` untuk yang sudah selesai (dicoret), `# ` untuk judul. Esc untuk selesai. Isinya langsung tertulis dengan kapur di papan tulis kamar, dan disimpan di `~/.guardia/notes.txt`.
-    - Tombol di atas halaman mengatur tampilan di papan: warna kapur (putih, kuning, pink, biru, hijau), ukuran (kecil, besar), dan gaya tulisan (tebal, garis bawah, coret, dilingkari, dikotaki, huruf cetak poster). Pilih kata lalu klik tombolnya; tanpa pilihan, gayanya berlaku untuk satu baris. Klik lagi untuk melepasnya.
-    - Di balik tombol itu ada kode pendek yang juga bisa diketik sendiri: `{kuning tebal}kata{/}`. Tanpa `{/}`, gayanya berlaku sampai akhir baris. Contoh: `- kirim {lingkar}revisi bab 3{/} {pink kecil}jam 9!`
-  - **Laci** → tempat transit file. Seret file apa saja ke island (island terbuka jadi kotak *Lepaskan di sini*), pindah ke desktop atau app lain, buka island → *Laci*, lalu seret filenya keluar ke tujuan. File yang sudah diambil keluar dari laci; ↵ membuka file, ⌘↵ mengeluarkannya tanpa mengambil, dan baris *Semua n file* mengambil semuanya sekaligus (⌘↵ di situ mengosongkan laci). Laci hanya mengingat letak filenya (tidak menyalin), di `~/.guardia/laci.json`. Selama ada isinya, island menampilkan laci kecil dan jumlah file.
-  - **Rak foto** → pilih bingkai (1–5), Enter untuk memilih foto, ⌘↵ untuk mengembalikan gambar bawaannya. Foto dipotong pas bingkai dan sedikit dipudarkan supaya menyatu dengan kamar; salinannya disimpan di `~/.guardia/photos`.
-  - **VS Code** → pilih folder di `~/Koding`, lalu folder itu terbuka di VS Code. ⌘↵ membuka Claude Code di folder itu. Baris paling atas, **Folder baru**, meminta nama, membuat foldernya di `~/Koding` (lengkap dengan ikon kertasnya), lalu membukanya di VS Code (⌘↵: di Claude Code).
-  - **Spotify**: *Putar / Jeda*, *Lagu berikutnya*, dan judul lagu apa saja untuk dicari di Spotify. Tempel link playlist Spotify untuk menyimpannya sebagai favorit; berikutnya cukup ketik namanya.
-  - **Timer** → ketik jumlah menit, boleh dengan label (`10`, `25 masak`), atau pilih 5–60 menit.
-  - **Alarm** → ketik jamnya, boleh dengan label (`6.30`, `7.30 bangun`). Alarm yang sudah dipasang bisa dihapus dari sini.
-  - **Mode fokus** → ketik jumlah menit atau pilih 25, 50, 90 (lihat Maestro di bawah).
-  - Saat timer atau alarm berbunyi, island membesar dengan tombol tunda atau matikan.
-  - Mengetik nama project langsung dari menu utama juga bisa: Enter membuka VS Code, ⌘↵ membuka Claude Code.
-- Klik kanan island untuk menu.
-- Saat ada jendela yang dimaksimalkan atau aplikasi layar penuh, island yang sedang diam turun ke belakang supaya tidak menutupi judul jendela. Island maju lagi kalau ada lagu baru, notifikasi, alarm, atau timer selesai, atau saat kamu memanggilnya (⌃Space, tepi atas).
+**Island** (⌘Space)
+- Tekan **⌘Space** dari mana saja, juga di atas app layar penuh, atau klik islandnya. Tekan lagi atau Esc untuk menutup. Spotlight pindah ke **⌃Space**.
+- **Langsung ketik** untuk mencari. Aplikasi, file, folder, dan perintah muncul dalam satu daftar:
+
+  | Aksi | Tombol | Dengan mouse |
+  |---|---|---|
+  | Buka | ↵ | klik |
+  | Buka dengan… | ⌘↵ | klik kanan |
+  | Salin path | ⌘C | klik kanan |
+  | Taruh di Laci | ⌘L | klik kanan |
+  | Tampilkan di Finder | ⌘R | klik kanan |
+  | Masukkan ke app lain | | seret barisnya (island mengecil supaya tidak menghalangi) |
+  | Simpan ketikan sebagai catatan | ⌘N | klik *Catat “…”* |
+
+  - Yang dicari adalah nama, bukan isi file. Dua kata juga bisa: `laporan ta` menemukan `Laporan bab 3` di dalam folder `TA`. Yang sering kamu buka naik ke atas.
+  - Folder langsung di `~/Koding` terbuka di VS Code; ⌘↵ menawarkan Claude Code dan app lain.
+  - Yang dilewati: `Library`, file tersembunyi, `node_modules`, cache, dan folder hasil build di dalam project. Daftar namanya hanya ada di memori Mac ini.
+  - macOS bertanya sekali untuk Desktop, Documents, dan Downloads. Folder yang ditolak tidak ikut dicari, dan daftar hasil memberi tahu.
+  - Perintah yang bisa diketik langsung: `timer 10 masak`, `alarm 7.30 bangun`, `fokus 25`, `claude <nama project>`, `putar <judul lagu>`, atau tempel link playlist Spotify untuk menyimpannya sebagai favorit.
+- **Delapan ubin** untuk yang sering dipakai: *Catatan, Laci, Claude Code, VS Code, Timer, Alarm, Fokus, Spotify*. Pilih dengan klik atau tombol panah. Lagu dan timer yang sedang berjalan tampil di atasnya, lengkap dengan tombolnya.
+  - **Catatan:** satu baris satu poin. Awali dengan `- ` untuk butir, `x ` untuk yang selesai, `# ` untuk judul. Tombol di atasnya mengatur warna, ukuran, dan gaya; tanpa pilihan, gayanya berlaku untuk satu baris. Isinya tertulis dengan kapur di papan tulis kamar dan disimpan di `~/.guardia/notes.txt`. Gaya juga bisa diketik: `{kuning tebal}kata{/}`. Kalau halamannya dikosongkan, isi terakhirnya disimpan di `~/.guardia/notes-sebelumnya.txt`.
+  - **Laci:** tempat transit file. Seret file ke island, pindah ke desktop atau app lain, buka *Laci*, lalu seret keluar. Laci hanya mengingat letak file, tidak menyalinnya.
+  - **VS Code** dan **Claude Code:** pilih folder di `~/Koding`. *Folder baru…* di daftar VS Code membuat foldernya sekalian.
+- Yang jarang dipakai ditemukan dengan mengetik namanya: *Maestro*, *Maestra*, *Wallpaper hidup*, *Rak foto*, *Pasang ulang ikon app*, *Keluar dari Guardia*.
+- **Terlipat**, island menampilkan jam, ditambah lagu, timer, jumlah file di Laci, atau baterai (hanya saat tinggal 20% atau kurang). Arahkan kursor ke sana untuk mengatur lagu atau menghentikan timer.
+- Kalau ada jendela yang menutupi tengah atas layar, island yang diam turun ke belakangnya. **Dorong kursor ke tepi atas tengah** untuk memunculkannya.
 
 **Maestro dan Maestra**
 - Maestro oren dan sibuk. Maestra tuxedo (hitam, putih di tempat yang sama dengan krem Maestro, plus garis putih di dahi), sedikit lebih kecil, dan pemalas: lebih cepat tidur, suka tidur siang (mengetik tidak membangunkannya), jarang jalan, dan tidak ikut menepuk-nepuk.
@@ -79,16 +84,17 @@ Main berdua (kalau keduanya sedang santai):
 - **Panel jarum** di dinding ujung kanan meja: baterai MAC, IPHONE, AIRPODS, dan satu lagi (iPad, Magic Mouse, Keyboard, atau Trackpad). Perangkat yang tidak tersambung jarumnya diam di bawah nol. Petir kecil berarti sedang dicas; angka merah berarti ≤20%.
   - AirPods dan aksesori Bluetooth terbaca saat tersambung ke Mac.
   - iPhone/iPad terbaca lewat kabel, atau lewat Wi-Fi setelah disiapkan sekali: colok iPhone ke Mac, pilih **Trust**, lalu di Finder pilih iPhone-nya dan centang **Show this iPhone when on Wi-Fi**. Setelah itu cukup satu jaringan Wi-Fi.
-- **Rak foto** di kanan: lima bingkai berisi foto pilihanmu (lihat *Rak foto* di island), di antara sirih gading, buku, kucing keramik, dan lilin. Sebelum kamu memilih, bingkainya berisi gambar.
+- **Rak foto** di kanan: lima bingkai berisi foto pilihanmu (ketik *Rak foto* di island), di antara sirih gading, buku, kucing keramik, dan lilin. Sebelum kamu memilih, bingkainya berisi gambar.
 - **Lemari piringan hitam** di bawah rak foto: sampul lagu Spotify yang sedang diputar berdiri di atasnya, di samping pemutar piringan hitam.
 - **Lampu lalu lintas** di rak paling atas: seberapa sibuk Mac. Hijau = santai, kuning = sibuk (prosesor di atas 60%, memori mulai sesak, atau mulai panas), merah = berat (prosesor di atas 85%, memori kritis, atau panas).
 - **Jendela**: cuaca sungguhan di lokasi Mac (dari Open-Meteo). Cerah, berawan sebagian (awan lewat), mendung (ruangan sejuk tanpa berkas cahaya), hujan (hujan turun dan tetesan di kaca), badai (sesekali kilat), kabut. Malam yang cerah ada bintang.
 
-**Semua dari island**: Guardia tidak punya ikon di menu bar. Klik island (atau klik kanan, atau ⌃Space) lalu ketik: *Mode fokus*, *Timer*, *Maestro* / *Maestra* untuk menyalakan atau mematikan kucing, *Wallpaper hidup*, atau *Keluar dari Guardia*. *Wallpaper hidup* yang dimatikan tidak mengembalikan wallpaper lama: ruangan dibekukan menjadi gambar diam dari saat itu (di semua Space, dan juga jadi gambar layar kunci), dan memori untuk halaman hidupnya dilepas.
+**Semua dari island**: Guardia tidak punya ikon di menu bar. Buka island (⌘Space) lalu ketik: *Mode fokus*, *Timer*, *Maestro* / *Maestra* untuk menyalakan atau mematikan kucing, *Wallpaper hidup*, atau *Keluar dari Guardia*. *Wallpaper hidup* yang dimatikan tidak mengembalikan wallpaper lama: ruangan dibekukan menjadi gambar diam dari saat itu (di semua Space, dan juga jadi gambar layar kunci), dan memori untuk halaman hidupnya dilepas.
 
 **Dari Terminal, Raycast, atau Shortcuts**:
 ```sh
-open -g guardia://search          # buka menu island
+open -g guardia://search          # buka island (guardia://search/laporan langsung mencari)
+open -g guardia://island/close    # tutup lagi (island/notes membuka catatan)
 open -g guardia://focus/25        # mode fokus 25 menit
 open -g guardia://stop            # hentikan timer dan mode fokus
 open -g guardia://pet/on          # nyalakan Maestro (pet/off untuk mematikan)
@@ -143,6 +149,7 @@ open -g guardia://weather/rain    # coba cuaca di jendela (clear, partly, cloudy
   - *"Guardia ingin mengontrol Spotify"*: saat island pertama kali membaca lagu atau menekan play/pause.
   - *"Guardia ingin mengontrol Ghostty"*: saat pertama kali membuka Claude Code.
   - *"Guardia ingin mengontrol Google Chrome"*: saat pertama kali mode fokus melihat tab Chrome. Chrome hanya dibaca selama mode fokus dan saat Chrome ada di depan.
+- Untuk pencarian, macOS bertanya sekali untuk folder **Desktop**, **Documents**, dan **Downloads**. Pilih **Izinkan** supaya isinya ikut dicari. Kalau ditolak, sisanya tetap bisa dicari.
 - Untuk widget kamar, macOS bertanya sekali:
   - *"Guardia ingin menggunakan lokasi Anda"*: untuk cuaca dan posisi matahari. Kalau ditolak, dipakai Jakarta.
   - *"Guardia ingin menggunakan Bluetooth"*: untuk baterai AirPods dan aksesori.
@@ -152,10 +159,12 @@ open -g guardia://weather/rain    # coba cuaca di jendela (clear, partly, cloudy
 ```sh
 ./uninstall.sh
 ```
-Perintah ini mengembalikan menu bar, warna aksen, wallpaper lama, setelan VS Code, dan Spotify asli, mematikan border, serta menghapus app Guardia. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew tetap ada; hapus dengan `brew bundle cleanup --file=Brewfile --force` kalau mau.
+Perintah ini mengembalikan ⌘Space ke Spotlight, menu bar, warna aksen, wallpaper lama, setelan VS Code, dan Spotify asli, mematikan border, serta menghapus app Guardia. Config lamamu disimpan di `~/.guardia/backup` selama Guardia terpasang. Paket Homebrew tetap ada; hapus dengan `brew bundle cleanup --file=Brewfile --force` kalau mau.
 
 ## Catatan teknis
 
+- **⌘Space** ditukar oleh `scripts/spotlight-key.sh swap` (`restore` untuk mengembalikan, `show` untuk melihat). Kalau Spotlight masih memegang ⌘Space, Guardia memakai ⌃Space dan memberi tahu sekali.
+- Tes bagian yang tidak butuh layar (pencarian, tombol): `./guardia-app/test.sh`. Gambar setiap keadaan island: `GUARDIA_SNAPSHOT_ISLAND=1 build/app/Guardia.app/Contents/MacOS/Guardia --snapshot <folder>`.
 - Command Line Tools di Mac ini menyimpan `usr/include/swift/module.modulemap` lama yang membuat `swiftc` gagal. `guardia-app/build.sh` menyembunyikannya lewat VFS overlay, jadi tidak perlu sudo. Perbaikan permanennya adalah memasang ulang Command Line Tools.
 - Setelah Spotify update, jalankan `spicetify backup apply` sekali lagi.
 - Kalau menu bar macOS masih terlihat: System Settings → Control Center → *Automatically hide and show the menu bar* → **Always**.

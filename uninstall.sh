@@ -16,6 +16,9 @@ done
 pkill -x Guardia 2>/dev/null; pkill -x Kamar 2>/dev/null
 rm -rf $HOME/Applications/Guardia.app $HOME/Applications/Kamar.app
 
+say "Mengembalikan ⌘Space ke Spotlight"
+"$ROOT/scripts/spotlight-key.sh" restore >/dev/null
+
 say "Mematikan JankyBorders"
 brew services stop felixkratz/formulae/sketchybar >/dev/null 2>&1  # from installs before the bar was retired
 brew services stop felixkratz/formulae/borders >/dev/null 2>&1
@@ -47,6 +50,7 @@ CODE="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
 if [[ -x $CODE ]]; then
   say "Mengembalikan VS Code"
   node $ROOT/scripts/vscode-settings.mjs restore
+  "$CODE" --uninstall-extension guardia.guardia-theme >/dev/null 2>&1
   "$CODE" --uninstall-extension guardia.kertas-theme >/dev/null 2>&1
   "$CODE" --uninstall-extension kamar.kertas-theme >/dev/null 2>&1
 fi

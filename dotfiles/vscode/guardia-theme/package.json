@@ -1,7 +1,7 @@
 {
-  "name": "kertas-theme",
-  "displayName": "Kertas",
-  "description": "Ink on old paper: the Guardia desktop theme.",
+  "name": "guardia-theme",
+  "displayName": "Guardia Hitam",
+  "description": "Black, like the Guardia island.",
   "version": "1.0.0",
   "publisher": "guardia",
   "license": "MIT",
@@ -18,14 +18,9 @@
   "contributes": {
     "themes": [
       {
-        "label": "Kertas",
-        "uiTheme": "vs",
-        "path": "./themes/kertas-color-theme.json"
-      },
-      {
-        "label": "Kertas Malam",
+        "label": "Guardia Hitam",
         "uiTheme": "vs-dark",
-        "path": "./themes/kertas-malam-color-theme.json"
+        "path": "./themes/guardia-hitam-color-theme.json"
       }
     ]
   }

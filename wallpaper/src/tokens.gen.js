@@ -372,6 +372,52 @@ export const TOKENS = {
         "#9CC8CF",
         "#F3EAD6"
       ]
+    },
+    "black": {
+      "$comment": "Everything above the wall: the island, VS Code, Ghostty (docs/DESIGN-UI.md).",
+      "name": "Guardia Hitam",
+      "bg": "#000000",
+      "surface": "#0B0B0C",
+      "surfaceRaised": "#1A1A1C",
+      "line": "#232326",
+      "text": "#F5F5F7",
+      "textMuted": "#98989D",
+      "accent": "#0A84FF",
+      "accentSoft": "#12325A",
+      "selection": "#3A3A3C",
+      "shadow": "#000000",
+      "syntax": {
+        "keyword": "#FF7AB2",
+        "function": "#4EB0CC",
+        "call": "#B281EB",
+        "string": "#FF8170",
+        "number": "#D9C97C",
+        "constant": "#D9C97C",
+        "type": "#ACF2E4",
+        "typeName": "#6BDFFF",
+        "comment": "#7F7F85",
+        "property": "#DDDDE1",
+        "tag": "#FF7AB2",
+        "operator": "#DDDDE1"
+      },
+      "ansi": [
+        "#1A1A1C",
+        "#FF6961",
+        "#30D158",
+        "#FFD60A",
+        "#409CFF",
+        "#DA8FFF",
+        "#70D7FF",
+        "#D1D1D6",
+        "#6E6E73",
+        "#FF8A80",
+        "#5BE584",
+        "#FFE066",
+        "#7AB8FF",
+        "#E5B0FF",
+        "#A0E7FF",
+        "#F5F5F7"
+      ]
     }
   }
 };

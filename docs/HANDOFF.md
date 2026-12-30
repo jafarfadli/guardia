@@ -1,6 +1,6 @@
 # Handoff — Guardia desktop
 
-Read this first if you are picking up the work in a new session. Last updated: 2026-10-27. Revision rounds 2–11 have shipped (round 11: the room rebuilt as a close "work corner" so the widgets read, plus the photo shelf). Waiting on the user's feedback.
+Read this first if you are picking up the work in a new session. Last updated: 2026-12-30. **A rework in five stages is under way** ([design](superpowers/specs/2026-12-30-guardia-rework-design.md), approved by the user): the black island with search shipped first, see *The rework, stage 1* near the end. The 3D room is still the wallpaper until stage 2; the last version with everything as it was is the git tag `kamar-3d`.
 
 ## What the user wants
 
@@ -14,13 +14,13 @@ Machine: MacBook Air M1, **no notch**, 8 GB RAM, macOS 26.3, normally Dark mode.
 
 | Piece | Where | Notes |
 |---|---|---|
-| Guardia.app (Swift) | `guardia-app/`, installed to `~/Applications/Guardia.app`, bundle id and LaunchAgent `id.guardia.app`, URL scheme `guardia://` | Hosts the wallpaper (WKWebView at desktop level), the paper **island**, and the **pet Maestro** |
+| Guardia.app (Swift) | `guardia-app/`, installed to `~/Applications/Guardia.app`, bundle id and LaunchAgent `id.guardia.app`, URL scheme `guardia://` | Hosts the wallpaper (WKWebView at desktop level), the **island**, and the **pet Maestro** |
 | Wallpaper | `blender/` renders `wallpaper/frames/` (42 clear + 6 overcast WebP frames, `masks/`, `frames.json`); `wallpaper/src/` shows them | The web layer picks the frame for the sun's phase and the weather, lays live overlays on top (calendar with Javanese pasaran, clock hands, now-playing sleeve, and the widgets in `widgets.js`), bakes the WebGL print grade, runs CSS dust clipped to the sun beam and CSS rain clipped to the window |
 | Maestro | `pet/cat.js`, `pet/poses.js` → `guardia-app/Resources/pet/` | Chibi, one merged silhouette with a single outer ink contour. Each animation is one sheet; `Pet.swift` picks frames with `contentsRect` |
-| Island | `guardia-app/Sources/Island.swift`, `Launcher.swift`, `Projects.swift`, `Alarms.swift`, `FocusGuard.swift`, `Notes.swift` | Folded: the time with the song or timer beside it; the battery only when ≤20% and unplugged. Click: search (plus the Catatan page). Also rings alarms and shows focus-mode visits |
+| Island | `guardia-app/Sources/Island/` (SwiftUI in a non-activating panel), `Sources/Search/` (the index), `Launcher.swift`, `Projects.swift`, `Alarms.swift`, `FocusGuard.swift`, `Notes.swift` | Look: [`DESIGN-UI.md`](DESIGN-UI.md). ⌘Space: search, eight tiles, lists, Catatan. Also rings alarms and shows focus-mode visits |
 | Room widgets | `guardia-app/Sources/Widgets.swift`, `Batteries.swift`, `Weather.swift` → `wallpaper/src/widgets.js` | Notes on the chalkboard, GitHub streak card, the internet (ping) on the iMac, battery dials, toy traffic light for the Mac's load, real weather in the window |
 | JankyBorders | `dotfiles/borders/bordersrc` | Ink outlines |
-| Themes | `dotfiles/vscode` (Kertas / Kertas Malam), `dotfiles/ghostty`, `dotfiles/spicetify`, `dotfiles/chrome` | Chrome needs a manual "Load unpacked" |
+| Themes | `dotfiles/vscode/guardia-theme` and `dotfiles/ghostty` (Guardia Hitam), `dotfiles/spicetify`, `dotfiles/chrome` | Chrome needs a manual "Load unpacked" |
 | Stills | `dotfiles/wallpaper/kamar-sore.jpg` (system wallpaper, lock screen), Chrome NTP image | Taken from the graded 16:30 frame |
 | macOS | menu bar auto-hide, applied live through System Events; accent orange | |
 
@@ -463,6 +463,20 @@ The user asked for more interactions and a second cat. They agreed to every idea
 - `render.py --region x0,y0,x1,y1` renders only that part of each frame (a little wider, since a border render's edge comes out different) and pastes it into the frame already there with ImageMagick. For the cushion: 0.2,0.48,0.9,1.0, wide enough for the hoodie's shadow in the sun patch on the rug, which moves through the day. Checked against a full render: a seam of 6 px over 24 levels at most, the size of the WebP loss. Find the region by diffing one full test render against the old frame.
 - The screen: `NetPing` (Widgets.swift) runs `/sbin/ping -c 1 -t 2 1.1.1.1` every 15 s on a utility queue and keeps 20 results; it sends `net` {host, history} once a minute, or at once when the line goes down or comes back (each widget change redraws the room). `widgets.js netScreen` (604 × 338): the latest in big figures in green/amber/red (80/200 ms), twenty bars (sqrt scale to 300 ms, a red × for no answer), and a word. The Claude sessions no longer go to the room; `ClaudeSessions.onWork` still drives the cats.
 
+## The rework, stage 1: the black island and search (2026-12-30)
+- The user's ask: a 2D wallpaper with only what is useful (notes, GitHub, ping, RAM, CPU, cats), the island and VS Code black and Apple-like, Live Transcript and chess-sf controlled from the island, sticky notes with sections, and search for files and apps in place of ⌘Space. Stages: 1 island + search + themes (this), 2 wallpaper and stickies, 3 chess, 4 transcript, 5 tidy up. Each is installed, then waits for feedback.
+- **Search.** `SearchIndex` keeps names only, one shard per folder, so an FSEvents event reads one folder again. `Match` scores bytes: whole name 100, beginning 80, word start 60, initials 58, inside 36, letters in order 18 (apps and commands only); then recency, depth, use (`~/.guardia/usage.json`, half-life two weeks), and 24 for apps so they lead when equal. 60 000 names take 6 ms (`test.sh`). Left out: hidden, `Library`, `node_modules` and the like, caches, and `build/dist/out/target/vendor/bin/obj` only beside a project file.
+- Desktop, Documents and Downloads are opened first on a queue each, because `opendir` waits for the answer to the permission prompt. Until one is open the index holds it (`SearchIndex.hold`), so no change elsewhere can walk into it and stop the main queue. A refused folder is tried again every two minutes; waiting and refused folders are named in the results and in `status.json`.
+- Everything inside `~/Music` and `~/Movies/TV` is left out: reading it asks for "Apple Music and your media library".
+- **⌘Space.** An app's hot key loses silently to macOS's own, so `Hotkey.takenBySystem` asks `CopySymbolicHotKeys` first. `scripts/spotlight-key.sh` edits entry 64 of `com.apple.symbolichotkeys` and applies it live with `activateSettings -u`; the old entry is kept in `~/.guardia/backup/spotlight-key.plist`. `guardia://keys` makes a running Guardia look again.
+- **The island.** One `@Observable IslandState`; `IslandController.refresh()` writes only what changed. The panel shows a crop of a stage of fixed size, so it can grow at once and shrink 0.6 s later without the content moving. The text field and the notes' text view are AppKit's and lie over the SwiftUI view at fixed places. Keys go through `IslandKeys.action` (pure, tested); there is no main menu, so ⌘A ⌘C ⌘V ⌘X ⌘Z are passed on by hand.
+- **Dragging out.** The session starts from the host view with a source the controller keeps (`IslandDrag`), because the row is gone once the island folds. Losing the keyboard is ignored while dragging. Dropped on nothing, the list comes back.
+- Tiles *Alarm* and *Spotify* hold the places meant for *Transkrip* and *Catur* (stages 3 and 4). ⌘N adds a line to `notes.txt` until the stickies exist (stage 2).
+- **A snapshot must own everything it can write.** On 2026-12-30 `--snapshot` emptied the user's real `notes.txt` (54 bytes, not recoverable): closing the made-up notes page saved it. It now gets a `Notes(file:)` and a `Shelf(file:)` of its own, and emptying the notes keeps the last text in `~/.guardia/notes-sebelumnya.txt`. Give any new store a file of its own there too.
+- Measured 2026-12-30 with VS Code in full screen, over 50 s: Guardia 0.5% of a core and 28 MB, WebKit 1.7% and 332 MB, borders 0.3% and 189 MB. Before the change (another moment, so only roughly comparable): 1.3% and 26 MB, 1.6% and 331 MB, 0.1% and 171 MB.
+- `guardia://island/close` and `guardia://island/notes` open and close pages for a screenshot; close what you opened, the user may be typing.
+- Pictures of every state without movement: `GUARDIA_SNAPSHOT_ISLAND=1 … --snapshot <dir>` (files shown are made up, except the Koding folder lists).
+
 ## Tools and gotchas
 
 - Reinstall Guardia while the user is on an ordinary desktop if you can (see the full-screen Space note in round 12).
@@ -482,9 +496,7 @@ The user asked for more interactions and a second cat. They agreed to every idea
 
 ## Next steps
 
-1. Wait for the user's feedback on round 12 (Maestra and the interactions): how the laser, petting, perching and the pair games feel; how often they play (`Household.tick` odds, the 90 s quiet); whether mealtime at 12 and 19 suits them.
-2. Earlier: wait for the user's feedback on round 10. Things to watch: the iPhone dial (needs Finder's Wi-Fi option), the location prompt, and whether the Claude session file format changes. Earlier likely follow-ups:
-   - the island's behaviour behind maximised windows;
-   - more sites for focus mode (`FocusGuard.sites`);
-   - a global hotkey, if they change their mind (Carbon `RegisterEventHotKey` needs no permission).
-3. Still open: no live screenshot of the island or borders exists, so how they look on screen can only be judged by the user.
+1. Wait for the user's feedback on stage 1 (search, ⌘Space, the tiles, the black themes). Only they can try dragging a file from the island into a full-screen Chrome, and how the opening feels.
+2. Then stage 2: the 2D wallpaper with stickies (sections and quick notes), GitHub, ping, CPU, RAM and the cats, with its own plan from the [design](superpowers/specs/2026-12-30-guardia-rework-design.md). `notes.txt` becomes the first sticky.
+3. Then chess (3), transcript (4) and tidying up (5: JankyBorders, the Spotify and Chrome themes).
+4. Open from before: the iPhone dial needs Finder's Wi-Fi option; whether the Claude session file format changes; more sites for focus mode (`FocusGuard.sites`).

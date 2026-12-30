@@ -1,20 +1,23 @@
 import AppKit
 
-// The island's search. The top level is a short menu (Claude Code, Catatan, VS Code, Spotify,
-// Timer, Alarm, Mode fokus); each of those opens its own list that asks for one thing: a folder
-// in ~/Koding (or a name for a new one), minutes, or a clock time. Catatan opens the notes page.
-// Typing at the top level also finds projects, songs and any row by name.
+// What the island can do. The home page has eight tiles; some open a list that asks for one thing:
+// a folder in ~/Koding (or a name for a new one), minutes, or a clock time. Typing on the home page
+// gives one list of apps, files, folders and commands, best first.
 struct Command {
-    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, photo, tray }
+    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, photo, tray, app, lock }
     var title: String
     var subtitle: String = ""
     var icon: Icon
     var keywords: String = ""
-    var boost: Double = 0
-    var hint: String = ""             // right-aligned, e.g. "⌘↵ claude"
-    var alt: (() -> Void)? = nil      // ⌘↵
+    var enter = "Jalankan"            // what ↵ does, written below the list
+    var hint: String = ""             // at the right of the row: a key, or a count on a tile
+    var alt: (() -> Void)? = nil      // ⌘↵ …
+    var altLabel = ""                 // … and what it does
     var keepOpen = false              // rows that open a list
-    var files: [URL] = []             // rows of Laci: drawn with the files' own icons, dragged out of the island
+    var files: [URL] = []             // the row's own files: dragged out, "Buka dengan", copy path
+    var folder = false                // the file is a folder
+    var fromShelf = false             // a row of Laci: dragged out, it leaves the drawer
+    var id: String? = nil             // remembered as opened: "file:/…", "app:/…", "cmd:…"
     var run: () -> Void
 }
 
@@ -27,6 +30,13 @@ final class Launcher {
     var openNotes: (() -> Void)?
     var photos: Photos?
     var shelf: Shelf?
+    /// The names of files and apps, and what was opened before.
+    var index: SearchIndex?
+    var apps: AppList?
+    var usage = Usage()
+    /// Guarded folders macOS keeps closed to Guardia.
+    var refused: () -> [String] = { [] }
+    var waiting: () -> [String] = { [] }
 
     private let music: NowPlaying
     private let timer: FocusTimer
@@ -46,48 +56,49 @@ final class Launcher {
     func stopTimer() { focus.end(); timer.stop() }
 
     // what the island shows for each list
-    var crumb: (title: String, icon: Command.Icon)? {
+    var crumb: String? {
         switch list {
         case .root: return nil
-        case .claude: return ("Claude Code", .terminal)
-        case .code: return ("VS Code", .code)
-        case .newFolder: return ("Folder baru", .folder)
-        case .photos: return ("Rak foto", .photo)
-        case .shelf: return ("Laci", .tray)
-        case .timer: return ("Timer", .timer)
-        case .alarm: return ("Alarm", .alarm)
-        case .focus: return ("Mode fokus", .focus)
+        case .claude: return "Claude Code"
+        case .code: return "VS Code"
+        case .newFolder: return "Folder baru"
+        case .photos: return "Rak foto"
+        case .shelf: return "Laci"
+        case .timer: return "Timer"
+        case .alarm: return "Alarm"
+        case .focus: return "Fokus"
         }
     }
     var placeholder: String {
         switch list {
-        case .root: return "cari: claude, code, lagu, timer, alarm, fokus…"
-        case .claude, .code: return "pilih folder di Koding…"
-        case .newFolder: return "nama folder baru di Koding…"
-        case .photos: return "pilih bingkai…"
-        case .shelf: return "cari file di laci…"
-        case .timer: return "berapa menit? misal 10 atau 10 masak"
-        case .alarm: return "jam berapa? misal 6.30 atau 7.30 bangun"
-        case .focus: return "berapa menit? misal 25"
+        case .root: return "Cari aplikasi, file, atau perintah"
+        case .claude, .code: return "Pilih folder di Koding"
+        case .newFolder: return "Nama folder baru di Koding"
+        case .photos: return "Pilih bingkai"
+        case .shelf: return "Cari di laci"
+        case .timer: return "Berapa menit? Misal 10 atau 10 masak"
+        case .alarm: return "Jam berapa? Misal 6.30 atau 7.30 bangun"
+        case .focus: return "Berapa menit? Misal 25"
         }
     }
-    var footer: String {
+    /// What an empty list says.
+    var empty: String {
         switch list {
-        case .root: return "↵ jalankan  ·  ↑↓ pilih  ·  esc tutup"
-        case .claude: return "↵ buka terminal  ·  esc kembali"
-        case .code: return "↵ buka di VS Code  ·  ⌘↵ Claude Code  ·  esc kembali"
-        case .newFolder: return "↵ buat lalu buka di VS Code  ·  ⌘↵ buat lalu Claude Code  ·  esc kembali"
-        case .photos: return "↵ pilih foto  ·  ⌘↵ kembalikan gambarnya"
-        case .shelf: return "seret file keluar untuk mengambilnya  ·  ↵ buka  ·  ⌘↵ keluarkan"
-        case .timer, .alarm, .focus: return "↵ mulai  ·  esc kembali"
+        case .shelf: return "Laci kosong. Seret file ke island untuk menaruhnya di sini."
+        case .newFolder: return "Ketik nama folder, lalu tekan return."
+        case .alarm: return "Ketik jamnya, misalnya 6.30"
+        case .timer, .focus: return "Ketik jumlah menit"
+        default: return "Tidak ada yang cocok"
         }
     }
+    /// Lists that hold files say they can be dragged.
+    static let columns = 4
 
     func results(_ raw: String) -> [Command] {
         let text = raw.trimmingCharacters(in: .whitespaces)
         let q = Launcher.fold(text)
         switch list {
-        case .root: return Array(rootRows(q, raw: text).prefix(12))
+        case .root: return q.isEmpty ? home() : typed(q, raw: text)
         case .claude: return filter(folderRows(claude: true), q)
         case .code: return filter(folderRows(claude: false), q)
         case .newFolder: return newFolderRows(text)
@@ -99,126 +110,178 @@ final class Launcher {
         }
     }
 
-    // ------------------------------------------------------------------ top level
-    private func rootRows(_ q: String, raw: String) -> [Command] {
-        var dynamic: [Command] = []
-        if let uri = Favorites.uri(from: raw) {
-            dynamic.append(Command(title: "Simpan ke favorit Spotify", subtitle: uri, icon: .star, boost: 50) { [weak self] in self?.favorites.add(uri) })
-        }
-        // shortcuts for whole phrases: "timer 10", "alarm 7.30 bangun", "fokus 50"
-        let words = q.split(separator: " ").map(String.init)
-        if let first = words.first {
-            let rest = words.dropFirst().joined(separator: " ")
-            if first == "timer", let t = Launcher.minutes(rest) { dynamic.append(timerRow(t.minutes, t.label, boost: 40)) }
-            if first == "alarm", let a = Launcher.clockTime(rest) { dynamic.append(alarmRow(a.hour, a.minute, a.label, boost: 40)) }
-            if first == "fokus" || first == "focus", let f = Launcher.minutes(rest), f.label.isEmpty { dynamic.append(focusRow(f.minutes, boost: 40)) }
-        }
+    // ------------------------------------------------------------------ the home page
+    /// The tiles, always the same eight in the same places.
+    private func home() -> [Command] {
+        let inShelf = shelf?.count ?? 0
+        return [
+            Command(title: "Catatan", icon: .notes, keepOpen: true) { [weak self] in self?.openNotes?() },
+            Command(title: "Laci", icon: .tray, hint: inShelf > 0 ? "\(inShelf)" : "", keepOpen: true) { [weak self] in self?.enter(.shelf) },
+            Command(title: "Claude Code", icon: .terminal, keepOpen: true) { [weak self] in self?.enter(.claude) },
+            Command(title: "VS Code", icon: .code, keepOpen: true) { [weak self] in self?.enter(.code) },
+            Command(title: "Timer", icon: .timer, keepOpen: true) { [weak self] in self?.enter(.timer) },
+            Command(title: "Alarm", icon: .alarm, hint: alarms.list.isEmpty ? "" : "\(alarms.list.count)", keepOpen: true) { [weak self] in self?.enter(.alarm) },
+            Command(title: "Fokus", icon: .focus, hint: focus.on ? "aktif" : "", keepOpen: true) { [weak self] in self?.enter(.focus) },
+            Command(title: "Spotify", icon: .music) { Launcher.openApp("com.spotify.client") },
+        ]
+    }
 
+    private static func openApp(_ id: String) {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
+        FileActions.open([url])
+    }
+
+    // ------------------------------------------------------------------ typing
+    /// Everything that can be done by name, whatever page it lives on.
+    private func commands() -> [Command] {
         var rows: [Command] = []
-        // what's happening now comes first
         if let t = music.track {
-            rows.append(Command(title: t.playing ? "Jeda" : "Lanjut putar", subtitle: "\(t.title) — \(t.artist)", icon: .music,
-                                keywords: "spotify musik lagu putar play pause jeda", boost: q.isEmpty ? 9 : 0) { [weak self] in self?.music.playPause() })
-            rows.append(Command(title: "Lagu berikutnya", icon: .next, keywords: "next skip lagu spotify musik", boost: q.isEmpty ? 8.5 : 0) { [weak self] in self?.music.next() })
+            rows.append(Command(title: t.playing ? "Jeda lagu" : "Lanjutkan lagu", subtitle: "\(t.title) · \(t.artist)", icon: .music,
+                                keywords: "spotify musik lagu putar play pause jeda") { [weak self] in self?.music.playPause() })
+            rows.append(Command(title: "Lagu berikutnya", icon: .next, keywords: "next skip lagu spotify musik") { [weak self] in self?.music.next() })
             rows.append(Command(title: "Lagu sebelumnya", icon: .prev, keywords: "previous prev lagu spotify musik") { [weak self] in self?.music.previous() })
         } else {
-            rows.append(Command(title: "Putar Spotify", subtitle: "lanjutkan lagu terakhir · ketik judul untuk mencari", icon: .music,
-                                keywords: "spotify musik lagu putar play", boost: q.isEmpty ? 5 : 0) { [weak self] in self?.music.play() })
+            rows.append(Command(title: "Putar Spotify", subtitle: "Melanjutkan lagu terakhir", icon: .music, keywords: "spotify musik lagu putar play") { [weak self] in self?.music.play() })
         }
         if timer.running {
             rows.append(Command(title: "Hentikan \(timer.name)", subtitle: "\(Launcher.clock(timer.remaining)) lagi", icon: .stop,
-                                keywords: "stop hentikan berhenti batal timer fokus istirahat", boost: q.isEmpty ? 10 : 0) { [weak self] in self?.stopTimer() })
+                                keywords: "stop hentikan berhenti batal timer fokus") { [weak self] in self?.stopTimer() })
         } else if focus.on {
-            rows.append(Command(title: "Matikan mode fokus", icon: .stop, keywords: "fokus focus stop matikan berhenti", boost: q.isEmpty ? 10 : 0) { [weak self] in self?.focus.end() })
+            rows.append(Command(title: "Matikan mode fokus", icon: .stop, keywords: "fokus focus stop matikan berhenti") { [weak self] in self?.focus.end() })
         }
-        rows.append(Command(title: "Claude Code", subtitle: "pilih folder, lalu terminal baru menjalankan claude", icon: .terminal,
-                            keywords: "claude code cc terminal ghostty ai baru new", boost: q.isEmpty ? 7 : 0, keepOpen: true) { [weak self] in self?.enter(.claude) })
-        let first = notes?.text.split(separator: "\n").first.map { NoteStyle.plain(String($0)).trimmingCharacters(in: .whitespaces) } ?? ""
-        rows.append(Command(title: "Catatan", subtitle: first.isEmpty ? "tulis poin, muncul di papan tulis kamar" : first, icon: .notes,
-                            keywords: "catatan notes note todo tulis papan tulis daftar", boost: q.isEmpty ? 6.5 : 0) { [weak self] in self?.openNotes?() })
-        if let shelf {
-            let n = shelf.count
-            rows.append(Command(title: "Laci", subtitle: n == 0 ? "kosong · seret file ke island untuk menaruhnya" : "\(n) file · ambil di desktop mana saja", icon: .tray,
-                                keywords: "laci file taruh simpan sementara drop shelf ambil pindah", boost: q.isEmpty && n > 0 ? 6.8 : 0, keepOpen: true) { [weak self] in self?.enter(.shelf) })
+        rows.append(Command(title: "Claude Code", subtitle: "Pilih folder, lalu Claude mulai di terminal baru", icon: .terminal, keywords: "claude code cc terminal ghostty ai baru new",
+                            enter: "Pilih folder", keepOpen: true) { [weak self] in self?.enter(.claude) })
+        rows.append(Command(title: "Folder di Koding", subtitle: "Buka di VS Code", icon: .code, keywords: "vscode visual studio code editor project proyek buka open koding",
+                            enter: "Pilih folder", keepOpen: true) { [weak self] in self?.enter(.code) })
+        rows.append(Command(title: "Folder baru di Koding", subtitle: "Dibuat lalu dibuka di VS Code", icon: .folder, keywords: "baru new folder buat bikin proyek project",
+                            enter: "Beri nama", keepOpen: true) { [weak self] in self?.enter(.newFolder) })
+        rows.append(Command(title: "Catatan", subtitle: "Tertulis di papan tulis kamar", icon: .notes, keywords: "catatan notes note todo tulis papan tulis daftar", enter: "Buka", keepOpen: true) { [weak self] in self?.openNotes?() })
+        rows.append(Command(title: "Laci", subtitle: "Tempat menaruh file sementara", icon: .tray, keywords: "laci file taruh simpan sementara drop shelf ambil pindah",
+                            enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.shelf) })
+        if photos != nil {
+            rows.append(Command(title: "Rak foto", subtitle: "Pasang fotomu di rak kamar", icon: .photo, keywords: "rak foto bingkai gambar photo frame",
+                                enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.photos) })
         }
-        if let photos {
-            let n = photos.slots.compactMap { $0 }.count
-            rows.append(Command(title: "Rak foto", subtitle: n == 0 ? "pasang fotomu di rak kamar" : "\(n) dari \(Photos.count) bingkai berisi fotomu", icon: .photo,
-                                keywords: "rak foto bingkai gambar photo frame", boost: q.isEmpty ? 5.5 : 0, keepOpen: true) { [weak self] in self?.enter(.photos) })
-        }
-        rows.append(Command(title: "VS Code", subtitle: "pilih folder di Koding untuk dibuka", icon: .code,
-                            keywords: "vscode visual studio code editor project proyek buka open", boost: q.isEmpty ? 6 : 0, keepOpen: true) { [weak self] in self?.enter(.code) })
-        rows.append(Command(title: "Timer", subtitle: "hitung mundur dalam menit", icon: .timer,
-                            keywords: "timer hitung mundur menit pengingat", boost: q.isEmpty ? 4 : 0, keepOpen: true) { [weak self] in self?.enter(.timer) })
-        rows.append(Command(title: "Alarm", subtitle: "bunyi pada jam tertentu", icon: .alarm,
-                            keywords: "alarm bangun jam pengingat", boost: q.isEmpty ? 3 : 0, keepOpen: true) { [weak self] in self?.enter(.alarm) })
+        rows.append(Command(title: "Timer", subtitle: "Hitung mundur dalam menit", icon: .timer, keywords: "timer hitung mundur menit pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.timer) })
+        rows.append(Command(title: "Alarm", subtitle: "Berbunyi pada jam tertentu", icon: .alarm, keywords: "alarm bangun jam pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.alarm) })
         if !focus.on {
-            rows.append(Command(title: "Mode fokus", subtitle: "Maestro menjaga Chrome dari Instagram, TikTok, YouTube, X", icon: .focus,
-                                keywords: "fokus focus mode kerja belajar", boost: q.isEmpty ? 2 : 0, keepOpen: true) { [weak self] in self?.enter(.focus) })
+            rows.append(Command(title: "Mode fokus", subtitle: Launcher.focusText, icon: .focus, keywords: "fokus focus mode kerja belajar", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.focus) })
         }
         for f in favorites.items {
-            rows.append(Command(title: "Putar \(f.name)", subtitle: "favorit Spotify", icon: .star, keywords: "spotify putar play playlist favorit \(f.name)",
-                                hint: "⌘↵ hapus", alt: { [weak self] in self?.favorites.remove(f.uri) }) { [weak self] in self?.music.play(uri: f.uri) })
+            rows.append(Command(title: "Putar \(f.name)", subtitle: "Favorit Spotify", icon: .star, keywords: "spotify putar play playlist favorit \(f.name)", enter: "Putar",
+                                alt: { [weak self] in self?.favorites.remove(f.uri) }, altLabel: "Hapus favorit") { [weak self] in self?.music.play(uri: f.uri) })
         }
         rows += switches?() ?? []
-        // app icons: offered up front when an update put an original icon back
-        let lost = AppIcons.missing()
         if let repo = AppIcons.repo {
-            rows.append(Command(title: "Pasang ulang ikon app", subtitle: lost.isEmpty ? "ikon kertas untuk app-app kamu" : "ikon \(lost.count) app hilang setelah update",
-                                icon: .star, keywords: "ikon icon app pasang ulang dock", boost: q.isEmpty && !lost.isEmpty ? 8 : 0) {
-                Projects.terminal(in: repo, run: "./scripts/app-icons.sh apply")
-            })
+            // looks at every app on disk: once a minute is enough while typing
+            if Date().timeIntervalSince(lostIcons.at) > 60 { lostIcons = (Date(), AppIcons.missing().count) }
+            let lost = lostIcons.count
+            rows.append(Command(title: "Pasang ulang ikon app", subtitle: lost == 0 ? "Ikon kertas untuk app-app kamu" : "\(lost) ikon hilang setelah app diperbarui",
+                                icon: .star, keywords: "ikon icon app pasang ulang dock") { Projects.terminal(in: repo, run: "./scripts/app-icons.sh apply") })
         }
+        return rows
+    }
+    private var lostIcons = (at: Date.distantPast, count: 0)
+    private static let focusText = "Maestro menjaga Chrome dari Instagram, TikTok, YouTube, X"
 
-        // projects by name while typing; "claude <name>" goes straight to a terminal
-        let projects = Projects.all()
-        let rest = words.dropFirst().joined(separator: " ")
-        if !q.isEmpty {
-            let claudeFirst = ["claude", "cc"].contains(words.first ?? "")
-            for p in projects {
-                if claudeFirst {
-                    if rest.isEmpty || Launcher.score(rest, Launcher.fold(p.name)) != nil {
-                        rows.append(Command(title: "Claude Code · \(p.name)", subtitle: Launcher.tilde(p.url), icon: .terminal, boost: 20) { Projects.claude(in: p.url) })
-                    }
-                } else {
-                    rows.append(Command(title: p.name, subtitle: "VS Code · " + Launcher.tilde(p.url), icon: .folder, keywords: "project proyek",
-                                        hint: "⌘↵ claude", alt: { Projects.claude(in: p.url) }) { Projects.openInCode(p) })
-                }
+    private func typed(_ q: String, raw: String) -> [Command] {
+        var top: [Command] = []
+        if let uri = Favorites.uri(from: raw) {
+            top.append(Command(title: "Simpan ke favorit Spotify", subtitle: uri, icon: .star, enter: "Simpan") { [weak self] in self?.favorites.add(uri) })
+        }
+        // whole phrases: "timer 10", "alarm 7.30 bangun", "fokus 50"
+        let words = q.split(separator: " ").map(String.init)
+        let first = words.first ?? "", rest = words.dropFirst().joined(separator: " ")
+        if first == "timer", let t = Launcher.minutes(rest) { top.append(timerRow(t.minutes, t.label)) }
+        if first == "alarm", let a = Launcher.clockTime(rest) { top.append(alarmRow(a.hour, a.minute, a.label)) }
+        if first == "fokus" || first == "focus", let f = Launcher.minutes(rest), f.label.isEmpty { top.append(focusRow(f.minutes)) }
+
+        let w = Match.words(q)
+        var found: [(Double, Command)] = []
+        // commands: by title, or by the other words they go by
+        for var c in commands() {
+            let title = Match.bytes(c.title).withUnsafeBufferPointer { Match.score(w, name: $0, loose: true) }
+            let other = Match.bytes(c.title + " " + c.keywords).withUnsafeBufferPointer { Match.score(w, name: $0) }.map { $0 * 0.6 }
+            guard let s = [title, other].compactMap({ $0 }).max() else { continue }
+            // "Putar X" changes its title with what's playing; the icon and the first keyword stay
+            let id = "cmd:" + (c.keywords.isEmpty ? c.title : c.keywords)
+            c.id = id
+            found.append((s + 6 + usage.boost(id), c))
+        }
+        for (a, s) in apps?.find(w) ?? [] {
+            let id = "app:" + a.url.path
+            // more than a file can gain by being new, so an app comes first when both fit as well
+            found.append((s + 24 + usage.boost(id), Command(title: a.name, subtitle: "Aplikasi", icon: .app, enter: "Buka", files: [a.url], id: id) { FileActions.open([a.url]) }))
+        }
+        let koding = Projects.koding.path
+        for h in index?.find(q, limit: 14, boosts: usage.boosts(prefix: "file:")) ?? [] {
+            // the apps in ~/Applications are in the list of apps already
+            if h.name.hasSuffix(".app"), h.path.hasPrefix(NSHomeDirectory() + "/Applications/") { continue }
+            let url = URL(fileURLWithPath: h.path, isDirectory: h.kind == .folder)
+            let project = h.kind == .folder && (h.path as NSString).deletingLastPathComponent == koding
+            found.append((h.score + (project ? 8 : 0), Command(title: h.name, subtitle: FileActions.place(h.path) + (h.kind == .folder ? "" : " · " + FileActions.when(h.modified)), icon: .folder,
+                                                               enter: project ? "Buka di VS Code" : "Buka", files: [url], folder: h.kind == .folder, id: "file:" + h.path) {
+                if project { Projects.openInCode(.init(name: h.name, url: url)) } else { FileActions.open([url]) }
+            }))
+        }
+        if ["claude", "cc"].contains(first), !rest.isEmpty {
+            for p in Projects.all() where Match.score(rest, p.name) != nil {
+                top.append(Command(title: "Claude Code di \(p.name)", subtitle: Launcher.tilde(p.url), icon: .terminal) { Projects.claude(in: p.url) })
             }
         }
+        var out = top + found.enumerated().sorted { $0.element.0 != $1.element.0 ? $0.element.0 > $1.element.0 : $0.offset < $1.offset }.prefix(max(4, 11 - top.count)).map(\.element.1)
 
-        let scored: [(Double, Command)] = rows.compactMap { c in
-            if q.isEmpty { return c.boost > 0 ? (c.boost, c) : nil }
-            guard let s = Launcher.score(q, Launcher.fold(c.title + "\n" + c.keywords)) else { return c.boost >= 20 ? (c.boost, c) : nil }
-            return (s + c.boost, c)
+        // the ways out for a text that isn't the name of anything
+        if notes != nil, top.isEmpty {
+            out.append(Command(title: "Catat “\(raw)”", subtitle: "Muncul di papan catatan", icon: .notes, enter: "Catat", hint: "⌘N") { [weak self] in self?.quickNote(raw) })
         }
-        var out = dynamic + scored.sorted { $0.0 > $1.0 }.map { $0.1 }
-        // anything else typed: look it up in Spotify
-        if q.count >= 2, dynamic.isEmpty {
-            let stripped = Launcher.strip(raw, prefixes: ["putar", "play", "lagu", "spotify", "cari"])
-            let lead = ["putar", "play", "lagu", "spotify"].contains(words.first ?? "")
-            let search = Command(title: "Cari “\(stripped)” di Spotify", subtitle: "membuka hasil pencarian di Spotify", icon: .search) { [weak self] in self?.music.search(stripped) }
-            if lead && !stripped.isEmpty { out.insert(search, at: 0) } else if !stripped.isEmpty { out.append(search) }
+        if q.count >= 2, top.isEmpty {
+            let lead = ["putar", "play", "lagu", "spotify"].contains(first)
+            let song = Launcher.strip(raw, prefixes: ["putar", "play", "lagu", "spotify", "cari"])
+            let row = Command(title: "Cari “\(song)” di Spotify", subtitle: "Hasilnya terbuka di Spotify", icon: .search, enter: "Cari") { [weak self] in self?.music.search(song) }
+            if !song.isEmpty { if lead { out.insert(row, at: 0) } else { out.append(row) } }
+        }
+        let asked = waiting()
+        if !asked.isEmpty, q.count >= 2 {
+            out.append(Command(title: "\(asked.joined(separator: ", ")) belum ikut dicari", subtitle: "Jawab dulu pertanyaan izin dari macOS di layar", icon: .lock, enter: "Tutup") {})
+        }
+        let closed = refused()
+        if !closed.isEmpty, q.count >= 2 {
+            out.append(Command(title: "\(closed.joined(separator: ", ")) belum ikut dicari", subtitle: "Izinkan Guardia di System Settings › Files & Folders", icon: .lock, enter: "Buka pengaturan") {
+                if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") { NSWorkspace.shared.open(u) }
+            })
         }
         return out
     }
+
+    /// ⌘N: one more line on the board.
+    var onNoted: (() -> Void)?
+    func quickNote(_ text: String) {
+        guard let notes, !text.isEmpty else { return }
+        let sep = notes.text.isEmpty || notes.text.hasSuffix("\n") ? "" : "\n"
+        notes.set(notes.text + sep + "- " + text)
+        onNoted?()
+    }
+
+    func used(_ c: Command) { if let id = c.id { usage.used(id) } }
 
     // ------------------------------------------------------------------ folders
     private func folderRows(claude: Bool) -> [Command] {
         var rows: [Command] = []
         if claude {
             let home = FileManager.default.homeDirectoryForCurrentUser
-            rows.append(Command(title: "Home", subtitle: "~", icon: .home, keywords: "home rumah ~") { Projects.claude(in: home) })
+            rows.append(Command(title: "Folder rumah", subtitle: "~", icon: .home, keywords: "home rumah ~", enter: "Mulai Claude") { Projects.claude(in: home) })
         }
         if !claude {
-            rows.append(Command(title: "Folder baru", subtitle: "buat folder di Koding lalu buka di VS Code", icon: .folder,
-                                keywords: "baru new folder buat bikin proyek project", keepOpen: true) { [weak self] in self?.enter(.newFolder) })
+            rows.append(Command(title: "Folder baru…", subtitle: "Dibuat di Koding lalu dibuka", icon: .folder,
+                                keywords: "baru new folder buat bikin proyek project", enter: "Beri nama", keepOpen: true) { [weak self] in self?.enter(.newFolder) })
         }
         for p in Projects.all() {
             if claude {
-                rows.append(Command(title: p.name, subtitle: Launcher.tilde(p.url), icon: .folder) { Projects.claude(in: p.url) })
+                rows.append(Command(title: p.name, subtitle: Launcher.tilde(p.url), icon: .folder, enter: "Mulai Claude", files: [p.url], folder: true) { Projects.claude(in: p.url) })
             } else {
-                rows.append(Command(title: p.name, subtitle: Launcher.tilde(p.url), icon: .folder, hint: "⌘↵ claude", alt: { Projects.claude(in: p.url) }) { Projects.openInCode(p) })
+                rows.append(Command(title: p.name, subtitle: Launcher.tilde(p.url), icon: .folder, enter: "Buka di VS Code", alt: { Projects.claude(in: p.url) }, altLabel: "Claude Code",
+                                    files: [p.url], folder: true) { Projects.openInCode(p) })
             }
         }
         return rows
@@ -228,22 +291,22 @@ final class Launcher {
         guard let shelf else { return [] }
         let urls = shelf.urls
         let rows = urls.map { url in
-            Command(title: url.lastPathComponent, subtitle: Launcher.tilde(url.deletingLastPathComponent()), icon: .tray, keywords: url.lastPathComponent,
-                    hint: "⌘↵ keluarkan", alt: { [weak shelf] in shelf?.remove([url]) }, files: [url]) { NSWorkspace.shared.open(url) }
+            Command(title: url.lastPathComponent, subtitle: FileActions.place(url.path), icon: .tray, enter: "Buka", alt: { [weak shelf] in shelf?.remove([url]) }, altLabel: "Keluarkan",
+                    files: [url], folder: url.hasDirectoryPath, fromShelf: true) { FileActions.open([url]) }
         }
         guard q.isEmpty, urls.count > 1 else { return filter(rows, q) }
         // all of them in one drag, and a way to empty the drawer
-        return [Command(title: "Semua \(urls.count) file", subtitle: "seret baris ini untuk mengambil semuanya sekaligus", icon: .tray,
-                        hint: "⌘↵ kosongkan laci", alt: { [weak shelf] in shelf?.clear() }, files: urls) {}] + rows
+        return [Command(title: "Semua \(urls.count) file", subtitle: "Seret baris ini untuk mengambil semuanya sekaligus", icon: .tray, enter: "Buka semua", alt: { [weak shelf] in shelf?.clear() }, altLabel: "Kosongkan laci",
+                        files: urls, fromShelf: true) { FileActions.open(urls) }] + rows
     }
 
     private func photoRows() -> [Command] {
         guard let photos else { return [] }
         return (0..<Photos.count).map { i in
             let slot = photos.slots[i]
-            return Command(title: "Bingkai \(i + 1) · \(Photos.places[i])", subtitle: slot?.name ?? "gambar bawaan · pilih foto", icon: .photo,
-                           keywords: "bingkai foto \(i + 1)", hint: slot == nil ? "" : "⌘↵ hapus",
-                           alt: slot == nil ? nil : { [weak photos] in photos?.clear(i) }) { [weak photos] in photos?.choose(i) }
+            return Command(title: "Bingkai \(i + 1) · \(Photos.places[i])", subtitle: slot?.name ?? "Gambar bawaan", icon: .photo,
+                           keywords: "bingkai foto \(i + 1)", enter: "Pilih foto",
+                           alt: slot == nil ? nil : { [weak photos] in photos?.clear(i) }, altLabel: "Kembalikan gambarnya") { [weak photos] in photos?.choose(i) }
         }
     }
 
@@ -251,42 +314,46 @@ final class Launcher {
         let name = raw.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return [] }
         guard !name.contains("/"), !name.contains(":"), !name.hasPrefix("."), name.count <= 100 else {
-            return [Command(title: "Nama ini tidak bisa dipakai", subtitle: "tanpa / atau :, dan tidak diawali titik", icon: .stop, keepOpen: true) {}]
+            return [Command(title: "Nama ini tidak bisa dipakai", subtitle: "Tanpa / atau :, dan tidak diawali titik", icon: .stop, enter: "", keepOpen: true) {}]
         }
         let url = Projects.koding.appendingPathComponent(name)
         let p = Projects.Project(name: name, url: url)
         if FileManager.default.fileExists(atPath: url.path) {
-            return [Command(title: "“\(name)” sudah ada", subtitle: "buka saja di VS Code", icon: .folder, hint: "⌘↵ claude",
-                            alt: { Projects.claude(in: url) }) { Projects.openInCode(p) }]
+            return [Command(title: "“\(name)” sudah ada", subtitle: "Buka saja di VS Code", icon: .folder, enter: "Buka di VS Code",
+                            alt: { Projects.claude(in: url) }, altLabel: "Claude Code") { Projects.openInCode(p) }]
         }
         let make = { (then: () -> Void) in
             if (try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)) != nil { then() }
         }
-        return [Command(title: "Buat “\(name)”", subtitle: Launcher.tilde(url) + " · lalu buka di VS Code", icon: .folder, hint: "⌘↵ claude",
-                        alt: { make { Projects.claude(in: url) } }) { make { Projects.openInCode(p) } }]
+        return [Command(title: "Buat “\(name)”", subtitle: Launcher.tilde(url), icon: .folder, enter: "Buat, buka di VS Code",
+                        alt: { make { Projects.claude(in: url) } }, altLabel: "Buat, mulai Claude") { make { Projects.openInCode(p) } }]
     }
 
     private func filter(_ rows: [Command], _ q: String) -> [Command] {
         if q.isEmpty { return rows }
-        return rows.enumerated().compactMap { i, c in Launcher.score(q, Launcher.fold(c.title + "\n" + c.keywords)).map { ($0 - Double(i) * 0.001, c) } }
-            .sorted { $0.0 > $1.0 }.map { $0.1 }
+        let w = Match.words(q)
+        return rows.enumerated().compactMap { i, c in
+            let title = Match.bytes(c.title).withUnsafeBufferPointer { Match.score(w, name: $0, loose: true) }
+            let other = Match.bytes(c.title + " " + c.keywords).withUnsafeBufferPointer { Match.score(w, name: $0) }.map { $0 * 0.6 }
+            return [title, other].compactMap { $0 }.max().map { ($0 - Double(i) * 0.001, c) }
+        }.sorted { $0.0 > $1.0 }.map { $0.1 }
     }
 
     // ------------------------------------------------------------------ timer, alarm, focus
-    private func timerRow(_ m: Int, _ label: String, boost: Double = 0) -> Command {
-        Command(title: "Timer \(m) menit" + (label.isEmpty ? "" : " · \(label)"), subtitle: "bunyi di island saat selesai", icon: .timer, boost: boost) { [weak self] in
+    private func timerRow(_ m: Int, _ label: String) -> Command {
+        Command(title: "Timer \(m) menit" + (label.isEmpty ? "" : " · \(label)"), subtitle: "Berbunyi saat selesai", icon: .timer, enter: "Mulai") { [weak self] in
             self?.timer.start(seconds: Double(m) * 60, kind: .timer, label: label)
         }
     }
 
-    private func alarmRow(_ h: Int, _ m: Int, _ label: String, boost: Double = 0) -> Command {
-        Command(title: "Alarm \(String(format: "%02d.%02d", h, m))" + (label.isEmpty ? "" : " · \(label)"), subtitle: Alarms.when(hour: h, minute: m), icon: .alarm, boost: boost) { [weak self] in
+    private func alarmRow(_ h: Int, _ m: Int, _ label: String) -> Command {
+        Command(title: "Alarm \(String(format: "%02d.%02d", h, m))" + (label.isEmpty ? "" : " · \(label)"), subtitle: Alarms.when(hour: h, minute: m).capitalizedFirst, icon: .alarm, enter: "Pasang") { [weak self] in
             self?.alarms.add(hour: h, minute: m, label: label)
         }
     }
 
-    private func focusRow(_ m: Int, boost: Double = 0) -> Command {
-        Command(title: "Mode fokus \(m) menit", subtitle: "Maestro menjaga Chrome dari Instagram, TikTok, YouTube, X", icon: .focus, boost: boost) { [weak self] in
+    private func focusRow(_ m: Int) -> Command {
+        Command(title: "Fokus \(m) menit", subtitle: Launcher.focusText, icon: .focus, enter: "Mulai") { [weak self] in
             self?.focus.begin(minutes: m)
         }
     }
@@ -295,7 +362,7 @@ final class Launcher {
         var rows: [Command] = []
         if let t = Launcher.minutes(q) { rows.append(timerRow(t.minutes, t.label)) }
         if timer.running {
-            rows.append(Command(title: "Hentikan \(timer.name)", subtitle: "\(Launcher.clock(timer.remaining)) lagi", icon: .stop) { [weak self] in self?.stopTimer() })
+            rows.append(Command(title: "Hentikan \(timer.name)", subtitle: "\(Launcher.clock(timer.remaining)) lagi", icon: .stop, enter: "Hentikan") { [weak self] in self?.stopTimer() })
         }
         if q.isEmpty { for m in [5, 10, 15, 25, 30, 45, 60] { rows.append(timerRow(m, "")) } }
         return rows
@@ -305,7 +372,7 @@ final class Launcher {
         var rows: [Command] = []
         if let a = Launcher.clockTime(q) { rows.append(alarmRow(a.hour, a.minute, a.label)) }
         for a in alarms.list {
-            rows.append(Command(title: "Hapus alarm \(Alarms.clock(a.date))" + (a.label.isEmpty ? "" : " · \(a.label)"), subtitle: Alarms.day(a.date), icon: .stop) { [weak self] in
+            rows.append(Command(title: "Hapus alarm \(Alarms.clock(a.date))" + (a.label.isEmpty ? "" : " · \(a.label)"), subtitle: "Berbunyi " + Alarms.day(a.date), icon: .stop, enter: "Hapus") { [weak self] in
                 self?.alarms.remove(a.id)
             })
         }
@@ -315,35 +382,13 @@ final class Launcher {
     private func focusRows(_ q: String) -> [Command] {
         var rows: [Command] = []
         if let f = Launcher.minutes(q), f.label.isEmpty { rows.append(focusRow(f.minutes)) }
-        if focus.on { rows.append(Command(title: "Matikan mode fokus", icon: .stop) { [weak self] in self?.focus.end() }) }
+        if focus.on { rows.append(Command(title: "Matikan mode fokus", icon: .stop, enter: "Matikan") { [weak self] in self?.focus.end() }) }
         if q.isEmpty { for m in [25, 50, 90] { rows.append(focusRow(m)) } }
         return rows
     }
 
     // ------------------------------------------------------------------ matching
     static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased() }
-
-    /// Every word of the query must appear: as a word start (best), inside a word, or as letters
-    /// in order. Letters in order only count against the first line (the title), or long keyword
-    /// lists would match almost anything.
-    static func score(_ q: String, _ hay: String) -> Double? {
-        let title = hay.components(separatedBy: "\n").first ?? hay
-        var total = 0.0
-        for w in q.split(separator: " ").map(String.init) where !w.isEmpty {
-            if hay.hasPrefix(w) { total += 4 }
-            else if hay.contains(" " + w) || hay.contains("-" + w) || hay.contains("_" + w) || hay.contains("\n" + w) { total += 3 }
-            else if hay.contains(w) { total += 1.5 }
-            else if inOrder(w, title) { total += 0.4 }
-            else { return nil }
-        }
-        return total
-    }
-
-    private static func inOrder(_ w: String, _ hay: String) -> Bool {
-        var it = hay.makeIterator()
-        for ch in w { var found = false; while let h = it.next() { if h == ch { found = true; break } }; if !found { return false } }
-        return true
-    }
 
     private static func strip(_ raw: String, prefixes: [String]) -> String {
         var words = raw.split(separator: " ").map(String.init)
@@ -423,4 +468,8 @@ final class Favorites {
     func remove(_ uri: String) { items.removeAll { $0.uri == uri }; save() }
 
     private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(items), forKey: key) }
+}
+
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
