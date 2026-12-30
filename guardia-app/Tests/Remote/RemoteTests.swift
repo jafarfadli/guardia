@@ -143,6 +143,15 @@ func remoteTests() {
     check(!g.alive, "gone")
     g.done()
 
+    // opened by hand: it writes its file a moment before its socket listens, and nothing in the folder changes after that
+    let h = Try("h")
+    h.app.begin(); h.register(how: "well"); h.become(.off, "h, not listening yet")
+    _ = wait(0.4) { false }
+    let late = Process(); late.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); late.arguments = ["--serve", h.socket, "well"]
+    try! late.run()
+    h.become(.on, "found all the same")
+    h.done()
+
     // it can't start
     let f = Try("f")
     f.app.stop(); equal(f.app.phase, .missing, "nothing to stop")

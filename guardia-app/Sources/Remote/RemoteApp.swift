@@ -51,7 +51,7 @@ final class RemoteApp {
         let fd = Darwin.open(folder.path, O_EVTONLY)
         if fd >= 0 {
             let w = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
-            w.setEventHandler { [weak self] in self?.look() }
+            w.setEventHandler { [weak self] in self?.look(); self?.seek() }
             w.setCancelHandler { close(fd) }
             w.resume()
             watch = w
@@ -65,6 +65,20 @@ final class RemoteApp {
         guard line == nil else { return }
         if entry == nil { if phase == .off { phase = .missing } } else if phase == .missing { phase = .off }
         dial()
+    }
+
+    private var seeking = 0
+    /// An app writes its file a moment before its socket listens, and the folder doesn't change again after
+    /// that: one that was opened by hand stayed "off". So a change is followed by a few more tries.
+    private func seek() {
+        seeking += 1
+        let mine = seeking
+        for i in 1...12 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.4) { [weak self] in
+                guard let self, mine == self.seeking, self.phase == .off else { return }
+                self.dial()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ the line
