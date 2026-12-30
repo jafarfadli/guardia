@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // the notes, and the board they hang on
     lazy var notes = Stickies()
     lazy var board = BoardController(store: notes, room: wallpaper.room, grade: wallpaper.grade)
+    lazy var photos = Photos()
     lazy var shelf = Shelf()
     // what the wall shows, and what the cats notice
     let sessions = ClaudeSessions()
@@ -55,6 +56,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-catatan")
             try? FileManager.default.removeItem(at: dir)
             notes = Stickies(dir: dir, old: nil)
+            // and photos of its own: one picture, the cats in the other two
+            let prints = FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-foto")
+            try? FileManager.default.removeItem(at: prints)
+            photos = Photos(dir: prints)
+            photos.set(0, from: WallpaperController.resources.appendingPathComponent("sore.jpg"))
             Snapshot.fill(notes)
             island.notes = notes
             launcher.notes = notes
@@ -75,6 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wallpaper.start()
         notes.onChange = { [weak self] onlyWords in self?.board.reload(onlyWords: onlyWords); self?.island.listNotes() }
         board.openIsland = { [weak self] id in self?.island.openNotes(id) }
+        board.photos = photos
+        launcher.photos = photos
+        board.alarms = { [weak self] in self?.alarmRows() ?? [] }
+        board.openAlarms = { [weak self] in self?.openSearch(list: .alarm) }
+        board.onFull = { [weak self] in self?.island.showToast(icon: "note", text: IslandController.fullBoard, seconds: 3) }
         Spaces.onDesktop { [weak self] in self?.board.start() }
 
         island.timer = focus
@@ -110,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       action: ("tunda 5 menit", { [weak self] in self?.alarms.snooze(a) }))
         }
         alarms.onMissed = { [weak self] a in self?.island.showToast(icon: "bell", text: "Alarm \(Alarms.clock(a.date)) terlewat saat Mac tidur", seconds: 8) }
-        alarms.onChange = { [weak self] in self?.island.refresh() }
+        alarms.onChange = { [weak self] in self?.island.refresh(); self?.board.hangings() }
         alarms.start()
         // no menu of its own: a right click opens the island too
         island.onMenu = { [weak self] in self?.openSearch() }
@@ -142,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if new.onAC && !old.onAC { self.island.showToast(icon: "plug", text: "Ngecas · \(new.percent)%"); self.household.plugged() }
             if !new.onAC && new.percent <= 15 && old.percent > 15 { self.island.showToast(icon: "low", text: "Baterai tinggal \(new.percent)%", seconds: 5) }
         }
-        focus.onChange = { [weak self] in self?.island.rowsChanged() }
+        focus.onChange = { [weak self] in self?.island.rowsChanged(); self?.timerOnBoard() }
         focus.onFinish = { [weak self] kind, name in
             guard let self else { return }
             switch kind {
@@ -268,10 +279,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func openSearch(_ text: String = "") {
+    private func openSearch(_ text: String = "", list: Launcher.List = .root) {
         if !islandOn { setIsland(true) }
-        island.openSearch(text)
+        island.openSearch(text, list: list)
     }
+
+    /// The card on the board: every alarm, and the timer by the time it ends.
+    private func alarmRows() -> [AlarmCard.Row] {
+        var all = alarms.list.map { ($0.date, AlarmCard.Row(clock: Alarms.clock($0.date), label: $0.label, timer: false)) }
+        if let end = focus.end { all.append((end, .init(clock: Alarms.clock(end), label: focus.name, timer: true))) }
+        return all.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+    // the timer speaks every second; the card only changes when it starts, stops or is set again
+    private var timerShown: Date?
+    private func timerOnBoard() { if focus.end != timerShown { timerShown = focus.end; board.hangings() } }
 
     /// ⌘Space opens (and closes) the island from anywhere, full-screen apps too. While Spotlight has
     /// it, ⌃Space does, and the island says so once.

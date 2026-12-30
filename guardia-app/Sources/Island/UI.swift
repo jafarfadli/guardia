@@ -68,6 +68,7 @@ extension Command.Icon {
         case .tray: return "tray.full.fill"
         case .app: return "app.fill"
         case .lock: return "lock.fill"
+        case .photo: return "photo.fill"
         }
     }
 }

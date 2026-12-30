@@ -11,13 +11,16 @@ func gradeTests() {
     for m in room.moods {
         let g = Grade(room, mood: m), list = all[m.name] ?? []
         var sum: Float = 0, worst: Float = 0
-        for p in list {
+        // a patch that an edge of the window's light runs through is an average of two colours
+        let whole = { (p: Patch) in Set([(-14, -14), (14, -14), (-14, 14), (14, 14), (0, 0)].map { g.step(at: CGPoint(x: CGFloat(p.x) + $0.0, y: CGFloat(p.y) + $0.1)) % 2 }).count == 1 }
+        let flat = list.filter(whole)
+        for p in flat {
             let c = g.colour(Grade.hex(p.from), at: SIMD2(p.x, p.y)) * 255
             for k in 0..<3 { let off: Float = (c[k] - p.to[k]).magnitude; sum += off; worst = max(worst, off) }
         }
-        let mean = sum / Float(max(1, list.count * 3))
+        let mean = sum / Float(max(1, flat.count * 3))
         print("   \(m.name): off by \(String(format: "%.1f", mean)) of 255, \(String(format: "%.0f", worst)) at most")
-        check(list.count > 90 && mean < 3 && worst < 20, "\(m.name) looks the same as grade.js makes it")
+        check(flat.count > 60 && flat.contains { g.step(at: CGPoint(x: CGFloat($0.x), y: CGFloat($0.y))) % 2 == 1 } && mean < 3 && worst < 20, "\(m.name) looks the same as grade.js makes it")
     }
     let times: [[Int]] = [[4, 59], [5, 0], [9, 59], [10, 0], [15, 0], [18, 0], [23, 30], [0, 0]]
     let found: [String] = times.map { room.mood(hour: $0[0], minute: $0[1]).name }

@@ -28,7 +28,7 @@ struct NotesPage: View {
             HStack(spacing: 17) {
                 KeyHint(key: "-", does: "Poin")
                 KeyHint(key: "↵", does: "Baris baru")
-                KeyHint(key: "⌘N", does: "Sticky baru")
+                if s.noteList.count < Stickies.limit { KeyHint(key: "⌘N", does: "Sticky baru") }
                 Spacer()
                 if s.noteGone {
                     Text("Dibuang").font(.system(size: 12)).foregroundStyle(UI.soft)
@@ -53,10 +53,14 @@ struct NotesPage: View {
                     }.padding(.horizontal, 8).padding(.bottom, 6)
                 }.scrollIndicators(.never).onChange(of: s.noteOpen) { _, id in at.scrollTo(id) }
             }
+            let full = s.noteList.count >= Stickies.limit
             Button { c.newNote() } label: {
-                HStack(spacing: 5) { Image(systemName: "plus").font(.system(size: 10, weight: .bold)); Text("Sticky baru").font(.system(size: 12, weight: .semibold)) }
-                    .foregroundStyle(UI.text).frame(maxWidth: .infinity).frame(height: 28).background(UI.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle())
-            }.buttonStyle(Pressed()).padding(8)
+                HStack(spacing: 5) {
+                    if !full { Image(systemName: "plus").font(.system(size: 10, weight: .bold)) }
+                    Text(full ? "Papan penuh, \(s.noteList.count) sticky" : "Sticky baru").font(.system(size: 12, weight: .semibold))
+                }
+                    .foregroundStyle(full ? UI.faint : UI.text).frame(maxWidth: .infinity).frame(height: 28).background(UI.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle())
+            }.buttonStyle(Pressed()).disabled(full).padding(8)
         }
     }
 

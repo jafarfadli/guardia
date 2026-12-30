@@ -114,13 +114,16 @@ final class PetController {
         shown.frame = -1
     }
 
-    // a pose as it looks in some light; at night there are steps of light round the lamp
+    // a pose as it looks in some light: in the sun from the window or beside it, and at night the
+    // steps of light round the bulbs
     private struct Print: Hashable { let anim: String, step: Int }
     private var sheets: [Print: CGImage] = [:], making: Set<Print> = []
     private static let press = DispatchQueue(label: "id.guardia.pet", qos: .userInitiated)
     private var glow: Int { grade?.step(at: roomPlace) ?? 0 }
     private var roomPlace: CGPoint {
         guard let room else { return .zero }
+        // in front of windows the sun of the room does not reach: a place beside it will do
+        if out { return CGPoint(x: 1400, y: 330) }
         let f = screen.frame
         return RoomFit(f.size, room).inRoom(CGPoint(x: pos.x + size.width / 2 - f.minX, y: f.maxY - pos.y - size.height / 2))
     }
@@ -132,7 +135,6 @@ final class PetController {
         if let s = sheets[key] { return s }
         guard !making.contains(key) else { return nil }
         making.insert(key)
-        // in front of windows there is no lamp: the light of the middle of the room will do
         let at = roomPlace, g = grade, px = CGSize(width: size.width * CGFloat(a.count) * 2, height: size.height * 2)
         PetController.press.async { [weak self] in
             let raw = CGImageSourceCreateWithURL(a.file as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }

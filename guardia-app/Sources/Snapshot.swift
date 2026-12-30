@@ -134,14 +134,16 @@ enum Snapshot {
         for (n, t) in ["Ide", "Kos", "Film"].enumerated() { many.add("# \(t)\n- satu\n- dua" + (n == 1 ? "\n- tiga\n- empat\n- lima" : "")) }
         for t in ["beli lampu", "{pink besar}UTS JUMAT", "kunci di\nlaci atas", "parkir B2"] { many.add("# " + t) }
         let empty = Stickies(dir: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-kosong-\(getpid())"), old: nil)
-        for (name, mood, notes) in room.moods.map({ ($0.name, $0, few) }) + [("penuh", room.moods[2], many), ("kosong", room.moods[1], empty)] {
+        let some = Stickies(dir: FileManager.default.temporaryDirectory.appendingPathComponent("guardia-snapshot-empat-\(getpid())"), old: nil)
+        for t in ["# Kuliah\n- revisi bab 3", "# Belanja\n- kopi\n- sabun", "# telpon ibu 19.00", "# Ide\n- grafik lebih besar"] { some.add(t) }
+        for (name, mood, notes) in room.moods.map({ ($0.name, $0, $0.name == "pagi" ? some : few) }) + [("penuh", room.moods[2], many), ("kosong", room.moods[1], empty)] {
             save(picture(room, mood, notes, delegate), out.appendingPathComponent("kamar-\(name).png"))
         }
         // a sticky that is being written on, one of each kind
         for (name, id) in [("menulis", few.all[0].id), ("menulis-pendek", few.all[3].id), ("menulis-baru", few.add().id)] {
             save(writing(room, room.moods[2], few, id), out.appendingPathComponent("papan-\(name).png"))
         }
-        for s in [many, empty] { try? FileManager.default.removeItem(at: s.dir) }
+        for s in [many, empty, some] { try? FileManager.default.removeItem(at: s.dir) }
     }
 
     /// The board as its own window shows it, off the screen, with the keyboard nowhere near it.
@@ -184,6 +186,8 @@ enum Snapshot {
         put(p.ping(.init(history: ms, line: .fast), scale: k), p.frame(.ping))
         // the board through its own window, off the screen
         let board = BoardController(store: notes, room: room, grade: grade), v = BoardView(board)
+        board.photos = delegate.photos
+        board.alarms = { [.init(clock: "06.30", label: "bangun", timer: false), .init(clock: "14.52", label: "masak nasi", timer: true), .init(clock: "19.00", label: "telpon ibu di rumah", timer: false)] }
         v.frame = CGRect(origin: .zero, size: BoardView.area.size)
         v.reload(animated: false)
         for (img, r, lean) in v.pictures { put(img, r, lean) }

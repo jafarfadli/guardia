@@ -42,7 +42,7 @@ try {
     console.log(mood, `${(jpg.length / 1e6).toFixed(1)} MB`);
   }
   if (!preview) {
-    const rows = Object.entries(info.MOODS).map(([name, m]) => ({ name, from: m.from, base: m.light.base, steps: m.light.steps.map(([radius, colour]) => ({ radius, colour })), warm: m.warm, cool: m.cool, glow: m.glow }));
+    const rows = Object.entries(info.MOODS).map(([name, m]) => ({ name, from: m.from, base: m.light.base, steps: m.light.steps.map(([radius, colour]) => ({ radius, colour })), warm: m.warm, cool: m.cool, glow: m.glow, sun: m.sun ?? null }));
     await writeFile(join(out, 'room.json'), JSON.stringify({ geometry: info.GEOMETRY, moods: rows, inkSkip: info.INK_SKIP, grade: info.grade }, null, 1) + '\n');
     const patches = {};
     for (const mood of Object.keys(info.MOODS)) patches[mood] = await tab.evaluate((m) => window.__room.patches(m), mood);

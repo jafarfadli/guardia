@@ -4,7 +4,7 @@ import AppKit
 // a folder in ~/Koding (or a name for a new one), minutes, or a clock time. Typing on the home page
 // gives one list of apps, files, folders and commands, best first.
 struct Command {
-    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, tray, app, lock }
+    enum Icon { case terminal, code, music, next, prev, folder, timer, alarm, focus, cat, search, star, stop, home, notes, tray, app, lock, photo }
     var title: String
     var subtitle: String = ""
     var icon: Icon
@@ -30,6 +30,7 @@ final class Launcher {
     /// The notes page, on this sticky or on any.
     var openNotes: ((String?) -> Void)?
     var shelf: Shelf?
+    var photos: Photos?
     /// The names of files and apps, and what was opened before.
     var index: SearchIndex?
     var apps: AppList?
@@ -153,6 +154,9 @@ final class Launcher {
         rows.append(Command(title: "Folder baru di Koding", subtitle: "Dibuat lalu dibuka di VS Code", icon: .folder, keywords: "baru new folder buat bikin proyek project",
                             enter: "Beri nama", keepOpen: true) { [weak self] in self?.enter(.newFolder) })
         rows.append(Command(title: "Catatan", subtitle: "Sticky notes di papan", icon: .notes, keywords: "catatan notes note todo tulis papan sticky daftar", enter: "Buka", keepOpen: true) { [weak self] in self?.openNotes?(nil) })
+        if let p = photos {
+            rows.append(Command(title: "Foto di papan", subtitle: "Pilih foto untuk digantung", icon: .photo, keywords: "foto photo gambar papan gantung pasang bingkai polaroid dekorasi", enter: "Pilih foto") { p.choose(p.free) })
+        }
         rows.append(Command(title: "Laci", subtitle: "Tempat menaruh file sementara", icon: .tray, keywords: "laci file taruh simpan sementara drop shelf ambil pindah",
                             enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.shelf) })
         rows.append(Command(title: "Timer", subtitle: "Hitung mundur dalam menit", icon: .timer, keywords: "timer hitung mundur menit pengingat", enter: "Buka", keepOpen: true) { [weak self] in self?.enter(.timer) })
@@ -259,7 +263,7 @@ final class Launcher {
     /// ⌘N: what was typed becomes a sticky on the board.
     var onNoted: (() -> Void)?
     func addNote(_ text: String) {
-        guard let notes, !text.isEmpty else { return }
+        guard let notes, !text.isEmpty, !notes.full else { return }
         notes.add("# " + text)
         onNoted?()
     }

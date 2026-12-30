@@ -8,13 +8,16 @@ struct Room: Decodable {
     struct Squares: Decodable { let x, y, step, size, months: CGFloat; let weeks: Int }
     struct Dial: Decodable { let from, to: Double }
     struct Bed: Decodable { let x, floor, half: CGFloat }
+    struct Glow: Decodable { let at, spread: [Float] }
     struct Geometry: Decodable {
         let width, height, floor: CGFloat
-        let board, github, cpu, ram, ping, lamp: [CGFloat]
-        let squares: Squares, dial: Dial, bed: Bed
+        let board, github, cpu, ram, ping: [CGFloat]
+        let squares: Squares, dial: Dial, bed: Bed, glow: Glow
     }
     struct Step: Decodable { let radius: Float; let colour: String }
-    struct Mood: Decodable { let name, from, base: String; let steps: [Step]; let warm, cool, glow: Float }
+    /// What comes through the window: shapes on the wall and the floor, and the two colours laid there.
+    struct Sun: Decodable { let panes: [[[Float]]]; let soft, screen: [Float] }
+    struct Mood: Decodable { let name, from, base: String; let steps: [Step]; let warm, cool, glow: Float; let sun: Sun? }
     struct Print: Decodable {
         let lift, shadowTint, highlightTint, glowColor, vignette, paperTint: String
         let splitStrength, warmth, contrast, greenMute, glowStrength, vignetteStrength, paperTintStrength, paperGrain, filmGrain: Float
@@ -37,7 +40,9 @@ struct Room: Decodable {
 struct Grade {
     typealias V = SIMD3<Float>
     let mood: Room.Mood
-    private let base: V, steps: [(r: Float, c: V)], lamp: SIMD2<Float>, size: SIMD2<Float>
+    private let base: V, steps: [(r: Float, c: V)], bulbs: SIMD2<Float>, spread: SIMD2<Float>, size: SIMD2<Float>
+    /// The window: every pane by its edges (the way in, and how far along it the edge is).
+    private let panes: [[SIMD3<Float>]], soft: SIMD4<Float>, screen: SIMD4<Float>
     private let lift, shadow, high, glow, vig, paper, tone: V
     private let p: Room.Print, inkSkip: Float
 
@@ -51,7 +56,19 @@ struct Grade {
         p = room.grade; inkSkip = room.inkSkip
         base = Grade.hex(mood.base)
         steps = mood.steps.map { ($0.radius, Grade.hex($0.colour)) }
-        lamp = SIMD2(Float(room.geometry.lamp[0]), Float(room.geometry.lamp[1]))
+        bulbs = SIMD2(room.geometry.glow.at[0], room.geometry.glow.at[1])
+        spread = SIMD2(room.geometry.glow.spread[0], room.geometry.glow.spread[1])
+        panes = (mood.sun?.panes ?? []).map { p in
+            let mid = p.reduce(SIMD2<Float>(0, 0)) { $0 + SIMD2($1[0], $1[1]) } / Float(p.count)
+            return p.indices.map { i in
+                let a = SIMD2(p[i][0], p[i][1]), b = SIMD2(p[(i + 1) % p.count][0], p[(i + 1) % p.count][1])
+                var n = simd_normalize(SIMD2(a.y - b.y, b.x - a.x))
+                if simd_dot(mid - a, n) < 0 { n = -n }
+                return SIMD3(n.x, n.y, simd_dot(a, n))
+            }
+        }
+        let rgba = { (c: [Float]?) in c.map { SIMD4($0[0] / 255, $0[1] / 255, $0[2] / 255, $0[3]) } ?? SIMD4<Float>(repeating: 0) }
+        soft = rgba(mood.sun?.soft); screen = rgba(mood.sun?.screen)
         size = SIMD2(Float(room.geometry.width), Float(room.geometry.height))
         lift = Grade.hex(p.lift); shadow = Grade.hex(p.shadowTint); glow = Grade.hex(p.glowColor); vig = Grade.hex(p.vignette); paper = Grade.hex(p.paperTint)
         high = simd_mix(Grade.hex(p.highlightTint), V(0.86, 0.87, 0.88), V(repeating: mood.cool))
@@ -65,15 +82,42 @@ struct Grade {
     @inline(__always) private func light(_ at: SIMD2<Float>) -> V {
         var c = base
         for s in steps {
-            let d = simd_length((at - lamp) / SIMD2(1, 0.9)) - s.r
+            let d = simd_length((at - bulbs) / spread) - s.r
             if d < 11 { c = simd_mix(s.c, c, V(repeating: Grade.smooth(-11, 11, d))) }
         }
         return c
     }
 
+    /// How much of a place the window lights: 1 inside a pane, with an edge one point wide.
+    @inline(__always) private func sunlit(_ at: SIMD2<Float>) -> Float {
+        var most: Float = 0
+        for p in panes {
+            var least: Float = 1
+            for e in p {
+                let d = at.x * e.x + at.y * e.y - e.z + 0.5
+                if d <= 0 { least = 0; break }
+                least = min(least, d)
+            }
+            most = max(most, least)
+        }
+        return most
+    }
+
+    /// The window's light on a colour, as a canvas mixes it: soft light, then screen.
+    @inline(__always) private func sun(_ c: V, _ k: Float) -> V {
+        let zero = V(repeating: 0), one = V(repeating: 1), b = simd_clamp(c, zero, one), s = V(soft.x, soft.y, soft.z), h = V(screen.x, screen.y, screen.z)
+        let low: V = ((b * 16 - V(repeating: 12)) * b + V(repeating: 4)) * b, root: V = b.squareRoot()
+        let d = V(b.x <= 0.25 ? low.x : root.x, b.y <= 0.25 ? low.y : root.y, b.z <= 0.25 ? low.z : root.z), t: V = s * 2 - one
+        let dark: V = b + t * b * (one - b), bright: V = b + t * (d - b)
+        let mixed = V(s.x <= 0.5 ? dark.x : bright.x, s.y <= 0.5 ? dark.y : bright.y, s.z <= 0.5 ? dark.z : bright.z)
+        let once = simd_mix(b, mixed, V(repeating: soft.w * k))
+        return simd_mix(once, once + h - once * h, V(repeating: screen.w * k))
+    }
+
     /// One colour at a place (room points); `fib` and `fib2` are the paper there, 0.5 for none.
     @inline(__always) func colour(_ raw: V, at: SIMD2<Float>, fib: Float = 0.5, fib2: Float = 0.5) -> V {
-        var c: V = raw * light(at)
+        let lit = panes.isEmpty ? 0 : sunlit(at)
+        var c: V = (lit > 0 ? sun(raw, lit) : raw) * light(at)
         let own = c, zero = V(repeating: 0), one = V(repeating: 1)
         let l = simd_dot(c, V(0.299, 0.587, 0.114))
         let ink: Float = 1 - Grade.smooth(0.05, 0.13, l)
@@ -165,10 +209,10 @@ struct Grade {
         } }
     }
 
-    /// Which step of light round the lamp a place is in, from the darkest.
+    /// Which light a place is in: the step round the bulbs, from the darkest, and in the window's light or not.
     func step(at p: CGPoint) -> Int {
-        let d = simd_length((SIMD2(Float(p.x), Float(p.y)) - lamp) / SIMD2(1, 0.9))
-        return steps.filter { d < $0.r }.count
+        let at = SIMD2(Float(p.x), Float(p.y)), d = simd_length((at - bulbs) / spread)
+        return steps.filter { d < $0.r }.count * 2 + (sunlit(at) > 0.5 ? 1 : 0)
     }
 
     /// A finished picture as it looks at one place in the room, `size` pixels large.

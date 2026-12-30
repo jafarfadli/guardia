@@ -492,6 +492,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             say(n == 0 ? "Sudah ada di Laci" : "Masuk Laci ✓")
         }
         case .newNote where editingNotes: newNote()
+        case .newNote where notes?.full == true: say(IslandController.fullBoard)
         case .newNote: let t = field.stringValue.trimmingCharacters(in: .whitespaces); closeSearch(); launcher?.addNote(t)
         case .edit(let e):
             switch e {
@@ -509,6 +510,8 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         guard searching, state.selected >= 0, state.selected < state.rows.count, !state.rows[state.selected].files.isEmpty else { return }
         then(state.rows[state.selected].files, state.rows[state.selected])
     }
+
+    static let fullBoard = "Papan penuh, paling banyak \(Stickies.limit) sticky"
 
     /// A short answer in the bottom line.
     private func say(_ text: String) {
@@ -675,7 +678,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         panel.makeFirstResponder(noteView)
     }
     func newNote() {
-        guard let notes else { return }
+        guard let notes, !notes.full else { return }
         shut()
         show(notes.add())
         panel.makeFirstResponder(noteView)

@@ -8,9 +8,9 @@ mkdir -p $build
 source $here/swift-flags.sh $build
 src=$here/Sources
 search=($src/Search/{Match,SearchIndex,Usage}.swift $src/Island/IslandKeys.swift)
-board=($src/NoteStyle.swift $src/Board/{Stickies,NoteLines,BoardLayout}.swift $src/Room/Grade.swift)
-# Search is timed, so it is optimised; Board only has to be right, so it builds faster without
-typeset -A level=(Search -O Board -Onone)
+board=($src/NoteStyle.swift $src/Board/{Stickies,NoteLines,BoardLayout,Month}.swift $src/Room/Grade.swift)
+# both are timed, so both are optimised
+typeset -A level=(Search -O Board -O)
 run() { # run <name> <files…>: built again only when one of its files changed, always run
   local name=$1; shift
   local files=($@ $here/Tests/Check.swift $here/Tests/$name/*.swift)

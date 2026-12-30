@@ -18,17 +18,37 @@ export const GEOMETRY = {
   dial: { from: 0.8, to: 2.2 },            // × π, clockwise from the right
   ping: [976, 508, 274, 98],
   floor: 811,                              // where paws stand
-  bed: { x: 1162, floor: 800, half: 78 },
-  lamp: [1348, 560],
+  bed: { x: 1150, floor: 797, half: 78 },
+  glow: { at: [700, 40], spread: [2.3, 1] },   // the bulbs along the ceiling, at night
 };
 
-// `from`: when it starts. `light`: the page is multiplied by `base`, stepping toward the lamp at
+// The window is behind whoever looks: its light falls on everything in the room, the papers on the
+// board and the numbers too. Each pane is a shape on the wall that goes on over the floor.
+const FLOOR = 792;
+const pane = (x, y, w, h, slope) => {
+  const top = (u) => y + (u - x) * slope, low = (u) => y + h + (u - x) * slope;
+  const over = (u, v) => [Math.round((u + (v - FLOOR) * 0.9) * 10) / 10, Math.round((FLOOR + (v - FLOOR) * 0.62) * 10) / 10];
+  const cut = (u) => Math.min(FLOOR, low(u)), out = [], L = x, R = x + w;
+  const cross = x + (FLOOR - y - h) / (slope || 1e-9);      // where its lower edge meets the floor
+  const wall = [[L, top(L)], [R, top(R)], [R, cut(R)]];
+  if (cross > L && cross < R) wall.push([cross, FLOOR]);
+  wall.push([L, cut(L)]);
+  out.push(wall);
+  const lo = [];
+  if (low(L) > FLOOR) lo.push([L, FLOOR]); else if (cross > L && cross < R) lo.push([cross, FLOOR]);
+  if (low(R) > FLOOR) lo.push([R, FLOOR]); else if (cross > L && cross < R) lo.push([cross, FLOOR]);
+  if (lo.length === 2) { if (low(R) > FLOOR) lo.push(over(R, low(R))); if (low(L) > FLOOR) lo.push(over(L, low(L))); if (lo.length > 2) out.push(lo); }
+  return out;
+};
+const panes = (x, y, w, h, slope, gap) => [0, 1].flatMap((j) => [0, 1].flatMap((i) => pane(x + i * (w + gap), y + j * (h + gap) + i * (w + gap) * slope, w, h, slope)));
+
+// `from`: when it starts. `light`: the page is multiplied by `base`, stepping toward the bulbs at
 // night. The rest goes to the print grade (grade.js, Grade.swift).
 export const MOODS = {
-  pagi: { from: '05:00', light: { base: '#E9EDF6', steps: [] }, warm: -0.015, cool: 0.55, glow: 0.45, sun: 'morning' },
-  siang: { from: '10:00', light: { base: '#FFFFFF', steps: [] }, warm: 0.0, cool: 0.18, glow: 0.45, sun: 'noon' },
-  sore: { from: '15:00', light: { base: '#FFFFFF', steps: [] }, warm: 0.03, cool: 0, glow: 0.6, sun: 'late' },
-  malam: { from: '18:00', light: { base: '#6D78A0', steps: [[640, '#7F84A4'], [440, '#A394A0'], [270, '#D3AD8C']] }, warm: 0, cool: 0.2, glow: 0.7, sun: null },
+  pagi: { from: '05:00', light: { base: '#E9EDF6', steps: [] }, warm: -0.015, cool: 0.55, glow: 0.45, sun: { panes: panes(690, 262, 300, 226, -0.26, 16), soft: [236, 242, 255, 0.6], screen: [214, 226, 255, 0.09] } },
+  siang: { from: '10:00', light: { base: '#F3EFEC', steps: [] }, warm: 0.0, cool: 0.18, glow: 0.45, sun: { panes: panes(452, 392, 236, 236, 0.1, 15), soft: [255, 240, 205, 0.7], screen: [255, 232, 190, 0.09] } },
+  sore: { from: '15:00', light: { base: '#E8DDD8', steps: [] }, warm: 0.02, cool: 0, glow: 0.42, sun: { panes: panes(196, 64, 316, 256, 0.3, 17), soft: [255, 218, 150, 0.7], screen: [255, 196, 120, 0.1] } },
+  malam: { from: '18:00', light: { base: '#66719B', steps: [[560, '#7C80A2'], [440, '#9C8F9F'], [330, '#C6A58E']] }, warm: 0, cool: 0.2, glow: 0.7, sun: { panes: panes(360, 520, 214, 206, -0.12, 14), soft: [196, 214, 255, 0.75], screen: [150, 180, 255, 0.16] } },
 };
 export const INK_SKIP = 0.12;
 
@@ -53,9 +73,7 @@ export function drawRoom(c, mood) {
   for (let i = 0; i < 260; i++) { const x = gr() * W, y = 40 + gr() * 580; L([[x, y], [x + 3 + gr() * 6, y + gr() * 2]], { w: 0.8, alpha: 0.13 }); }
   hatch(g, (u, v) => [u * D, v * D], [0, 30, 330, 640], { spacing: 9, dash: 70, gap: 12, alpha: 0.1, w: 0.8, angle: 0.9 });
   hatch(g, (u, v) => [u * D, v * D], [1130, 30, 1440, 640], { spacing: 7, dash: 70, gap: 12, alpha: 0.14, w: 0.8, angle: 0.9 });
-  // where a poster hung for years, and a damp mark under the rail
-  F([[1312, 128], [1402, 126], [1403, 246], [1313, 247]], 'rgba(222,230,238,.2)');
-  F(ell(1356, 124, 2, 2), 'rgba(43,28,20,.5)');
+  // a damp mark under the rail
   F(catmull([[18, 46], [62, 46], [58, 84], [46, 118], [34, 96], [22, 78]], true, 10), 'rgba(120,112,96,.13)');
   L(catmull([[62, 46], [58, 84], [46, 118], [34, 96], [22, 78], [18, 46]], false, 10), { w: 0.9, alpha: 0.2 });
   F(box(0, 0, W, 26), P.ivory); F(box(0, 26, W, 13), P.cherry); F(box(0, 35, W, 4), '#5f2b20');
@@ -75,18 +93,6 @@ export function drawRoom(c, mood) {
   const fr = rng(23);
   for (let i = 0; i < 110; i++) { const x = fr() * W, y = 802 + fr() * 96, l = 14 + fr() * 44; L([[x, y], [x + l * 0.5, y + fr() * 1.6], [x + l, y]], { w: 0.8, alpha: 0.16 }); }
   for (const [i, y] of [818, 850, 884].entries()) { L([[0, y], [W, y]], { w: 1.2, alpha: 0.6, seed: i }); for (let x = (i * 137) % 260; x < W; x += 260) L([[x, y], [x, y + 34]], { w: 1.1, alpha: 0.5 }); }
-
-  // ---------------------------------------------------------------- the sun, from a window out of the picture
-  const panes = (x0, y0, w, h, slope, gap, soft, screen, k = [[0, 0], [1, 0], [0, 1], [1, 1]]) => {
-    for (const [mode, col] of [['soft-light', soft], ['screen', screen]]) {
-      g.save(); g.globalCompositeOperation = mode;
-      for (const [ix, iy] of k) { const x = x0 + ix * (w + gap), y = y0 + iy * (h + gap) + ix * (w + gap) * slope; F([[x, y], [x + w, y + w * slope], [x + w, y + h + w * slope], [x, y + h]], col); }
-      g.restore();
-    }
-  };
-  if (M.sun === 'late') panes(250, 70, 356, 254, 0.34, 16, 'rgba(255,214,140,.95)', 'rgba(255,190,110,.13)');
-  if (M.sun === 'noon') panes(420, 590, 250, 150, 0.12, 14, 'rgba(255,240,205,.75)', 'rgba(255,232,190,.10)');
-  if (M.sun === 'morning') panes(760, 214, 330, 236, -0.3, 16, 'rgba(236,242,255,.6)', 'rgba(214,226,255,.09)');
 
   // ---------------------------------------------------------------- the cork board
   {
@@ -138,50 +144,128 @@ export function drawRoom(c, mood) {
     F(box(1246, 726, 24, 26), P.ivory); O(box(1246, 726, 24, 26), { w: 1.5 }); F(box(1252, 730, 12, 9), INK); F(ell(1258, 745, 1.6, 1.6), INK);
   }
 
-  // ---------------------------------------------------------------- the corner they live in
-  const plant = (x, base) => {
-    const leaf = (bx, by, len, a, wd, col) => {
-      const tip = [bx + Math.cos(a) * len, by + Math.sin(a) * len], n = [-Math.sin(a) * wd, Math.cos(a) * wd], m = [(bx + tip[0]) / 2, (by + tip[1]) / 2 - 6];
-      const p = catmull([[bx, by], [m[0] + n[0], m[1] + n[1]], tip, [m[0] - n[0], m[1] - n[1]]], true, 14); F(p, col); L([...p, p[0]], { w: 1.9, taper: 0 }); L([[bx, by], m, tip], { w: 1.2, alpha: 0.7 });
+  // ---------------------------------------------------------------- plants
+  const GREEN = [['#6B8A4C', '#54713E'], ['#7C9A57', '#62803F'], ['#587744', '#456037']];
+  // a leaf along a bent spine: one half in the light, one in its own shade
+  const leaf = ([bx, by], a, len, wide, o = {}) => {
+    const { sag = 0, tone = 0, veins = 4, blunt = 0.9 } = o, [lit, dim] = GREEN[tone % 3], n = 18;
+    const spine = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [bx + Math.cos(a) * len * t, by + Math.sin(a) * len * t + sag * t * t]; });
+    const nrm = spine.map((p, i) => { const q = spine[Math.min(n, i + 1)], r = spine[Math.max(0, i - 1)], d = Math.hypot(q[0] - r[0], q[1] - r[1]) || 1; return [-(q[1] - r[1]) / d, (q[0] - r[0]) / d]; });
+    const w = (t) => wide * Math.pow(Math.sin(Math.PI * Math.pow(t, blunt)), 0.8);
+    const side = (k) => spine.map((p, i) => [p[0] + nrm[i][0] * w(i / n) * k, p[1] + nrm[i][1] * w(i / n) * k]);
+    // the half that turns down is the darker one
+    const down = nrm[n >> 1][1] > 0 ? 1 : -1, A = side(1), B = side(-1);
+    F([...A, ...B.slice().reverse()], lit); F([...(down > 0 ? A : B), ...spine.slice().reverse()], dim);
+    L([...A, ...B.slice().reverse(), A[0]], { w: 1.8, taper: 0, seed: Math.round(bx + len) });
+    L(spine, { w: 1.2, alpha: 0.75, taper: 0.6 });
+    for (let k = 1; k <= veins; k++) { const i = Math.round(n * (0.18 + 0.6 * k / (veins + 1))), j = Math.min(n, i + 2); for (const s of [1, -1]) L([spine[i], [spine[j][0] + nrm[j][0] * w(j / n) * 0.8 * s, spine[j][1] + nrm[j][1] * w(j / n) * 0.8 * s]], { w: 0.8, alpha: 0.4 }); }
+  };
+  // a pot one looks into a little: what grows comes out of the earth inside, and hangs over the rim
+  const pot = (x, base, { top = 34, foot = 24, h = 56, lip = 13, col = P.terracotta, dark = '#8f4730', light: lt = '#B9664A', deep = 7 }, inside, over = () => {}) => {
+    const y = base - h, cap = y - lip;
+    F(ell(x + 9, base + 2, foot + 17, 7), 'rgba(45,30,40,.3)');
+    F(ell(x, cap, top + 4, deep), dark); L(ell(x, cap, top + 4, deep), { w: 1.8, taper: 0 });
+    F(ell(x, cap + 2, top - 1, deep - 2), '#4A3024'); for (const [a, b] of [[-14, 1], [-3, 3], [9, 1], [17, 3]]) L([[x + a, cap + b], [x + a + 4, cap + b + 0.5]], { w: 1, alpha: 0.6 });
+    inside(cap + 2);
+    const body = [[x - top, y], [x - foot, base - 2], ...ell(x, base - 2, foot, 4.5, Math.PI, 0, 14), [x + foot, base - 2], [x + top, y]];
+    F(body, col); F([[x + top * 0.36, y], [x + top, y], [x + foot, base - 2], ...ell(x, base - 2, foot, 4.5, 0, Math.PI * 0.36, 8)], dark); L([...body, body[0]], { w: 2.1, taper: 0 });
+    const rim = [...ell(x, cap, top + 4, deep, Math.PI, 0, 24), ...ell(x, y, top + 4, deep, 0, Math.PI, 24)];
+    F([...ell(x, y + 4, top, deep, Math.PI, 0, 20), ...ell(x, y, top, deep, 0, Math.PI, 20)], 'rgba(45,30,40,.35)');
+    F(rim, lt); F([...ell(x, cap, top + 4, deep, Math.PI * 0.34, 0, 12), ...ell(x, y, top + 4, deep, 0, Math.PI * 0.34, 12)], col); L([...rim, rim[0]], { w: 2, taper: 0 });
+    over(cap + 2);
+  };
+  // left: a low bushy one, some of its leaves over the rim
+  pot(72, 812, {}, (y) => {
+    for (const [dx, a, len, wd, o] of [[-10, -2.35, 84, 13, { sag: 16, tone: 2 }], [10, -0.85, 82, 13, { sag: 16, tone: 2 }], [-4, -1.95, 108, 14, { sag: 6, tone: 1 }], [5, -1.22, 104, 14, { sag: 8, tone: 0 }], [0, -1.6, 126, 15, { tone: 1, veins: 5 }]]) leaf([72 + dx, y], a, len, wd, o);
+  }, (y) => { leaf([60, y + 1], -2.75, 62, 12, { sag: 34, tone: 0 }); leaf([86, y + 1], -0.45, 60, 12, { sag: 36, tone: 1 }); });
+  // right, where the lamp was: a tall one with big leaves up its stem
+  pot(1352, 814, { top: 40, foot: 30, h: 62, lip: 14, col: '#D8C49A', dark: '#B79C6E', light: '#E6D6B0', deep: 8 }, (y) => {
+    const stem = catmull([[1350, y], [1346, y - 90], [1354, y - 190], [1348, y - 286]], false, 14), stem2 = catmull([[1360, y], [1372, y - 70], [1378, y - 150]], false, 12);
+    L(stem2, { w: 5, color: '#6E5A3A', taper: 0.2 }); L(stem, { w: 6.4, color: '#6E5A3A', taper: 0.25 });
+    for (const [px, py, a, len, wd, o] of [
+      [1377, y - 96, -0.25, 58, 17, { sag: 16, tone: 2 }], [1373, y - 76, -2.9, 50, 15, { sag: 18, tone: 2 }], [1378, y - 148, -1.0, 62, 18, { sag: 8, tone: 0 }], [1378, y - 140, -2.1, 52, 15, { sag: 8, tone: 1 }],
+      [1347, y - 112, -2.95, 70, 20, { sag: 22, tone: 0 }], [1351, y - 160, -0.2, 66, 19, { sag: 20, tone: 1 }], [1353, y - 196, -2.75, 72, 20, { sag: 16, tone: 2 }],
+      [1352, y - 226, -0.45, 70, 20, { sag: 14, tone: 0 }], [1350, y - 256, -2.45, 66, 18, { sag: 10, tone: 1 }], [1348, y - 278, -0.85, 64, 17, { sag: 6, tone: 2 }], [1348, y - 284, -1.65, 70, 16, { tone: 1 }],
+    ]) leaf([px, py], a, len, wd, { blunt: 0.8, veins: 5, ...o });
+  });
+  // above it, one that hangs from the rail and trails
+  {
+    const x = 1360, y = 176;
+    L([[x, 40], [x, 62]], { w: 2.2, taper: 0, color: '#8a6a3f' }); L(ell(x, 58, 4, 4), { w: 1.8, taper: 0 });
+    for (const k of [-1, 1]) L([[x, 62], [x + 31 * k, y - 34]], { w: 2, color: '#B89A66', taper: 0 });
+    L([[x, 62], [x + 2, y - 34]], { w: 2, color: '#8f7647', taper: 0 });
+    F(ell(x, y - 34, 33, 6), '#2F5149'); L(ell(x, y - 34, 33, 6), { w: 1.8, taper: 0 }); F(ell(x, y - 33, 27, 4), '#4A3024');
+    const vine = (pts, seed) => {
+      const v = catmull(pts, false, 12); L(v, { w: 2, color: '#5F6F3C', taper: 0.5 });
+      const r = rng(seed); for (let i = 5; i < v.length; i += 5) { const s = (i / 5) % 2 ? 1 : -1; leaf(v[i], Math.PI / 2 - s * (0.75 + r() * 0.35), 19 + r() * 7, 7.5, { tone: i, veins: 0, blunt: 0.72 }); }
     };
-    const G = ['#5E7B45', '#6F8C4E', '#4F6B3E'];
-    [[-1.95, 104, 15], [-1.2, 98, 15], [-2.45, 88, 14], [-0.7, 82, 14], [-1.58, 122, 16], [-2.85, 62, 12], [-0.3, 60, 12]].forEach(([a, l, w], i) => leaf(x, base - 50, l, a, w, G[i % 3]));
-    const pot = [[x - 32, base - 56], [x + 32, base - 56], [x + 25, base], [x - 25, base]]; shadow(pot, 6, 2, 0.25); F(pot, P.terracotta); F([[x + 8, base - 56], [x + 32, base - 56], [x + 25, base], [x + 4, base]], '#8f4730'); O(pot, { w: 2.2 });
-    F(box(x - 36, base - 64, 72, 14), '#B9664A'); O(box(x - 36, base - 64, 72, 14), { w: 2 });
-    L([[x - 14, base - 42], [x - 9, base - 30], [x - 13, base - 21], [x - 8, base - 12]], { w: 1.1, alpha: 0.6 });
-  };
-  const bed = ({ x }, base) => {
-    F(ell(x + 5, base + 1, 92, 12), 'rgba(45,30,40,.3)');
-    const b = [...ell(x, base - 24, 88, 21, Math.PI, 0, 30), [x + 81, base], [x - 81, base]]; F(b, '#4E7A72'); F([[x + 22, base - 42], [x + 88, base - 24], [x + 81, base], [x + 11, base]], '#3F665F'); L([...b, b[0]], { w: 2.4, taper: 0 });
-    F(ell(x, base - 27, 69, 12), P.cream); L(ell(x, base - 27, 69, 12), { w: 1.7, taper: 0 });
-    L([[x - 62, base - 10], [x - 40, base - 7], [x - 18, base - 9]], { w: 1.1, alpha: 0.5 });
-  };
+    for (const [dx, a, l, tone] of [[-16, -2.5, 30, 0], [14, -0.7, 31, 1], [-6, -1.9, 34, 2], [6, -1.3, 33, 0]]) leaf([x + dx, y - 34], a, l, 9, { tone, veins: 0, sag: 6, blunt: 0.75 });
+    const b = [...ell(x, y - 34, 33, 6, Math.PI, 0, 20), [x + 27, y - 4], ...ell(x, y - 4, 20, 7, 0, Math.PI, 14), [x - 27, y - 4]];
+    F(b, '#4E7A72'); F([[x + 11, y - 29], [x + 33, y - 34], [x + 27, y - 4], ...ell(x, y - 4, 20, 7, 0, Math.PI * 0.4, 6)], '#3F665F'); L([...b, b[0]], { w: 2.1, taper: 0 });
+    L([[x - 30, y - 20], [x - 10, y - 16], [x + 10, y - 16], [x + 29, y - 20]], { w: 1.6, color: P.cream, taper: 0.2 });
+    vine([[x - 26, y - 34], [x - 38, y - 8], [x - 34, y + 34], [x - 44, y + 78], [x - 36, y + 118]], 3);
+    vine([[x + 27, y - 34], [x + 39, y - 4], [x + 33, y + 30], [x + 42, y + 62]], 8);
+    vine([[x + 4, y - 30], [x + 8, y], [x + 1, y + 42], [x + 8, y + 84]], 12);
+  }
+
+  // ---------------------------------------------------------------- the cats' things
+  // a round bed: the back of its rim stands behind whoever sleeps in it, the front lies before the paws
+  {
+    const { x } = GEOMETRY.bed, base = 822;
+    F(ell(x + 7, base, 100, 11), 'rgba(45,30,40,.3)');
+    const out = [...ell(x, base - 34, 94, 22, Math.PI, Math.PI * 2, 40), ...catmull([[x + 94, base - 34], [x + 98, base - 16], [x + 86, base - 1]], false, 8), ...ell(x, base - 3, 84, 5, 0, Math.PI, 20), ...catmull([[x - 86, base - 1], [x - 98, base - 16], [x - 94, base - 34]], false, 8)];
+    F(out, '#4E7A72'); F([...ell(x, base - 34, 94, 22, -0.5, 0, 10), ...catmull([[x + 94, base - 34], [x + 98, base - 16], [x + 86, base - 1]], false, 8), [x + 34, base + 1], [x + 52, base - 20]], '#3F665F');
+    L([...out, out[0]], { w: 2.3, taper: 0 });
+    // inside: the shade under the back rim, then the soft bottom
+    F(ell(x, base - 32, 70, 14), '#C9B48A'); F([...ell(x, base - 29, 68, 11, 0, Math.PI, 30), ...ell(x, base - 29, 68, 7, Math.PI, Math.PI * 2, 30)], P.cream); L(ell(x, base - 32, 70, 14), { w: 1.7, taper: 0 });
+    // stitched into cushions, with a paw on the front
+    for (const [a, l] of [[-0.86, 13], [-0.55, 10], [0.55, 10], [0.86, 13]]) { const p = [x + 82 * a, base - 24 + 8 * (1 - Math.abs(a))]; L([p, [p[0] + a * 7, p[1] + l]], { w: 1.4, alpha: 0.7 }); }
+    for (const a of [-2.4, -1.95, -1.2, -0.75]) L([[x + Math.cos(a) * 73, base - 33 + Math.sin(a) * 15], [x + Math.cos(a) * 88, base - 34 + Math.sin(a) * 20]], { w: 1.4, alpha: 0.7 });
+    F(ell(x, base - 6.5, 6, 4.4), P.cream); for (const [a, b] of [[-7, -12], [-2.5, -14.5], [2.5, -14.5], [7, -12]]) F(ell(x + a, base + b, 2, 2.4), P.cream);
+  }
   const yarn = (x, base) => {
     F(ell(x + 3, base, 15, 4), 'rgba(45,30,40,.3)'); F(ell(x, base - 12, 13, 13), P['muted-red']); L(ell(x, base - 12, 13, 13), { w: 1.8, taper: 0 });
     for (const [a, b] of [[-0.4, 0.9], [0.5, 1.9], [1.4, 2.9]]) L(ell(x, base - 12, 8.5, 11, a, a + b, 14), { w: 1.1, alpha: 0.75 });
     L(catmull([[x + 11, base - 5], [x + 30, base + 2], [x + 46, base - 3], [x + 68, base + 4]], false, 10), { w: 1.7, color: '#8d3a2d', taper: 0.4 });
   };
-  const lampshade = [[1322, 500], [1374, 500], [1392, 562], [1304, 562]];
-  const lamp = (x, base) => {
-    F(ell(x + 4, base, 32, 6), 'rgba(45,30,40,.28)');
-    F(ell(x, base - 2, 30, 6), P['dark-wood']); L(ell(x, base - 2, 30, 6), { w: 2, taper: 0 }); L([[x, base - 6], [x, 560]], { w: 5, color: P['dark-wood'], taper: 0 });
-    F(lampshade, P.mustard); F([[x + 6, 500], [x + 26, 500], [x + 44, 562], [x + 12, 562]], '#A5762A'); O(lampshade, { w: 2.3 });
-  };
-  plant(64, 806); lamp(1348, 806); bed(GEOMETRY.bed, 814); yarn(246, 838);
+  yarn(246, 838);
+
+  // ---------------------------------------------------------------- little bulbs under the ceiling
+  const bulbs = [];
+  for (const [a, b, sag, n] of [[14, 330, 22, 6], [330, 668, 24, 6], [772, 1108, 24, 6], [1108, 1426, 22, 6]]) {
+    const at = (t) => [a + (b - a) * t, 43 + sag * 4 * t * (1 - t)];
+    L(Array.from({ length: 25 }, (_, i) => at(i / 24)), { w: 1.7, taper: 0, color: '#3B2B22' });
+    for (let i = 0; i < n; i++) bulbs.push(at((i + 0.5) / n));
+    for (const h of [a, b]) { F(ell(h, 42, 2.6, 2.6), P.brass); L(ell(h, 42, 2.6, 2.6), { w: 1, taper: 0 }); }
+  }
+  const glass = (col, hot) => bulbs.forEach(([x, y], i) => {
+    const b = [[x - 2.4, y + 4], [x - 5, y + 10], [x - 3.4, y + 15.5], [x, y + 17.5], [x + 3.4, y + 15.5], [x + 5, y + 10], [x + 2.4, y + 4]];
+    if (hot) { F(ell(x, y + 10, 19, 19), 'rgba(255,214,140,.16)'); F(ell(x, y + 10, 12, 12), 'rgba(255,220,150,.3)'); }
+    F(catmull(b, true, 6), col); L(catmull([...b, b[0]], false, 6), { w: 1.3, taper: 0, seed: i });
+    F(box(x - 2.6, y - 1, 5.2, 5.4), '#4A3A2C');
+  });
+  glass('#EFE3C0', false);
 
   light(c, mood);
-  // the shade glows by itself: lit after the light is laid over the rest
-  if (night) { F(lampshade, '#FFDD98'); O(lampshade, { w: 2.3 }); }
+  // the bulbs shine by themselves: lit after the light is laid over the rest
+  if (night) glass('#FFE3A2', true);
 }
 
-// The light of a mood laid over the whole page: one colour, or steps of it round the lamp.
+// The light of a mood laid over the whole page: the window, then one colour or steps of it round
+// the bulbs. Grade.swift does the same to what the app draws.
 export function light(c, mood) {
-  const { base, steps } = MOODS[mood].light;
+  const { light: { base, steps }, sun } = MOODS[mood], g = c.getContext('2d');
+  if (sun) {
+    for (const [mode, [r, gr, b, a]] of [['soft-light', sun.soft], ['screen', sun.screen]]) {
+      g.save(); g.globalCompositeOperation = mode; g.fillStyle = `rgba(${r},${gr},${b},${a})`; g.beginPath();
+      for (const p of sun.panes) { p.forEach(([x, y], i) => (i ? g.lineTo(x * D, y * D) : g.moveTo(x * D, y * D))); g.closePath(); }
+      g.fill(); g.restore();
+    }
+  }
   if (base === '#FFFFFF' && !steps.length) return;
-  const m = document.createElement('canvas'); m.width = c.width; m.height = c.height; const k = m.getContext('2d'), [lx, ly] = GEOMETRY.lamp;
+  const m = document.createElement('canvas'); m.width = c.width; m.height = c.height; const k = m.getContext('2d'), { at: [lx, ly], spread: [sx, sy] } = GEOMETRY.glow;
   k.fillStyle = base; k.fillRect(0, 0, m.width, m.height);
-  for (const [r, col] of steps) { k.fillStyle = col; k.beginPath(); k.ellipse(lx * D, ly * D, r * D, r * 0.9 * D, 0, 0, 7); k.fill(); }
-  const g = c.getContext('2d');
+  for (const [r, col] of steps) { k.fillStyle = col; k.beginPath(); k.ellipse(lx * D, ly * D, r * sx * D, r * sy * D, 0, 0, 7); k.fill(); }
   g.save(); g.globalCompositeOperation = 'multiply';
   if (steps.length) { g.filter = 'blur(10px)'; g.drawImage(m, -40, -40, m.width + 80, m.height + 80); } else g.drawImage(m, 0, 0);
   g.restore();

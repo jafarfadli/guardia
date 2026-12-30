@@ -21,6 +21,9 @@ final class Stickies {
     /// Where the notes were before there were stickies; read once, never written.
     static let old = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".guardia/notes.txt")
     private static let kept = 50
+    /// As many as can be read at a glance. Older boards may hold more; those stay.
+    static let limit = 6
+    var full: Bool { all.count >= Stickies.limit }
 
     let dir: URL
     private(set) var all: [Sticky] = []

@@ -109,19 +109,45 @@ func layoutTests() {
                 for b in p.places[(i + 1)...] where a.frame.insetBy(dx: -4, dy: -4).intersects(b.frame) { bad += 1 }
                 if a.frame.height < BoardLayout.least - 1 { bad += 1 }
             }
+            if p.next != nil { bad += 1 }
+            let q = BoardLayout.plan((0..<n).map { "\($0)" }, more: true) { id, _ in hs[Int(id)!] }
+            if let f = q.next, !BoardLayout.area.insetBy(dx: -0.5, dy: -0.5).contains(f) || q.places.contains(where: { $0.frame.insetBy(dx: -4, dy: -4).intersects(f) }) || q.places != p.places { bad += 1 }
             if p.places.count + p.more != n || p.places.map(\.id) != (0..<p.places.count).map({ "\($0)" }) { bad += 1 }
-            if n <= 24 && p.more > 0 { bad += 1 }
+            if n <= 12 && p.more > 0 { bad += 1 }
             cut += p.more
         }
     }
     equal(bad, 0, "no sticky overlaps another, leaves the board, gets too small or is forgotten")
     check(cut > 0, "too many are counted")
     let four = BoardLayout.plan(["a", "b", "c", "d"]) { id, _ in id == "b" ? 100 : 200 }.places
-    check(four[0].frame.maxX < four[1].frame.minX && four[1].frame.maxX < four[2].frame.minX, "side by side")
-    check(four[3].frame.minX == four[1].frame.minX && four[3].frame.minY > four[1].frame.maxY, "the next one under the shortest")
-    equal(BoardLayout.slot(CGPoint(x: four[2].frame.midX + 30, y: 200), in: four), 2, "where a dragged one would go")
+    check(four[0].frame.maxX < four[1].frame.minX && four[0].frame.minY == BoardLayout.area.minY, "side by side")
+    check(four[2].frame.minX == four[1].frame.minX && four[2].frame.minY > four[1].frame.maxY, "the next one under the shortest")
+    check(BoardLayout.plan([], more: true) { _, _ in 0 }.next?.origin == BoardLayout.area.origin, "the first place on an empty board")
+    let six = BoardLayout.plan((0..<Stickies.limit).map { "\($0)" }) { _, _ in 700 }
+    check(six.places.count == Stickies.limit && six.places.allSatisfy { $0.frame.height > 120 }, "as many as there may be still have room")
+    // what hangs beside them
+    let beside = BoardLayout.photos + [BoardLayout.alarms, BoardLayout.month], inner = CGRect(x: 87, y: 85, width: 808, height: 532)
+    for (i, a) in beside.enumerated() {
+        check(inner.contains(a) && !a.insetBy(dx: -8, dy: 0).intersects(BoardLayout.area), "\(i) on the board, clear of the stickies")
+        for b in beside[(i + 1)...] { check(!a.intersects(b), "nothing hangs over \(i)") }
+    }
+    equal(BoardLayout.slot(CGPoint(x: four[2].frame.midX + 30, y: four[2].frame.midY), in: four), 2, "where a dragged one would go")
     equal(BoardLayout.cap([50, 100, 400], into: 300), 150, "only the tall one is cut")
     equal(BoardLayout.cap([50, 100], into: 300), .greatestFiniteMagnitude, "nothing to cut")
+}
+
+func monthTests() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "Asia/Jakarta")!
+    let on = { (y: Int, m: Int, d: Int, first: Int) -> Month in cal.firstWeekday = first; return Month(cal.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!, cal) }
+    let dec = on(2026, 12, 30, 2)
+    equal(dec.title, "Desember 2026", "the month by name"); equal(dec.today, 30, "today")
+    equal([dec.lead, dec.count, dec.weeks, dec.sunday], [1, 31, 5, 6], "December 2026 starts on a Tuesday")
+    equal(dec.days, ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"], "a week from Monday")
+    let same = on(2026, 12, 30, 1)
+    equal([same.lead, same.sunday], [2, 0], "a week from Sunday"); equal(same.days.first, "Min", "its first day")
+    equal([on(2027, 2, 1, 2).lead, on(2027, 2, 1, 2).weeks], [0, 4], "February 2027 fills four weeks"); equal(on(2028, 2, 1, 2).count, 29, "a leap year")
+    equal(on(2027, 8, 1, 2).weeks, 6, "six weeks in August 2027")
 }
 
 func penTests() {

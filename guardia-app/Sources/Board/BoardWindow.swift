@@ -10,6 +10,12 @@ final class BoardController {
     private(set) var grade: Grade
     private var panels: [CGDirectDisplayID: BoardPanel] = [:]
     private var running = false, words: DispatchWorkItem?
+    /// What hangs beside them.
+    var photos: Photos? { didSet { photos?.onChange = { [weak self] in self?.hangings() } } }
+    var alarms: () -> [AlarmCard.Row] = { [] }
+    var openAlarms: (() -> Void)?
+    /// No more can be hung.
+    var onFull: (() -> Void)?
     /// The rest of the notes, or this one, in the island.
     var openIsland: ((String?) -> Void)?
 
@@ -19,8 +25,12 @@ final class BoardController {
         guard !running else { return }
         running = true
         NotificationCenter.default.addObserver(self, selector: #selector(rebuild), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in self?.hangings() }
         rebuild()
     }
+
+    /// The photos, the alarms or the day changed.
+    func hangings() { panels.values.forEach { $0.view.hangings() } }
 
     @objc private func rebuild() {
         var here = Set<CGDirectDisplayID>()
@@ -270,7 +280,8 @@ final class BoardView: NSView {
     weak var held: StickyView?
     private(set) var writing: Writer?
 
-    private var plus: InkButton!, more: InkButton!, hint: InkButton!, undo: InkButton!
+    private var more: InkButton!, hint: InkButton!, undo: InkButton!
+    private var photos: [PhotoView] = [], alarms: AlarmCard!, month: MonthSheet!
     private var undoWork: DispatchWorkItem?
 
     init(_ c: BoardController) {
@@ -278,11 +289,13 @@ final class BoardView: NSView {
         grade = c.grade
         super.init(frame: .zero)
         wantsLayer = true
-        plus = InkButton(self, "Sticky baru"); plus.act = { [weak self] in self?.new() }
-        hint = InkButton(self, "Sticky baru"); hint.act = plus.act
+        photos = (0..<Photos.count).map { PhotoView(self, slot: $0) }
+        alarms = AlarmCard(self, "Alarm"); month = MonthSheet(self, "Kalender")
+        for v in photos + [alarms!, month!] { addSubview(v) }
+        hint = InkButton(self, "Sticky baru"); hint.act = { [weak self] in self?.new() }
         more = InkButton(self, "Buka semua catatan di island"); more.act = { [weak self] in self?.controller.openIsland?(nil) }
         undo = InkButton(self, "Urungkan"); undo.act = { [weak self] in self?.store.putBack(); self?.hideUndo() }
-        for b in [plus!, hint!, more!, undo!] { addSubview(b) }
+        for b in [hint!, more!, undo!] { addSubview(b) }
         undo.isHidden = true
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -309,7 +322,7 @@ final class BoardView: NSView {
 
     // ------------------------------------------------------------------ putting it all up
     func reload(animated: Bool, fade: Double = 0) {
-        plan = BoardLayout.plan(store.all.map(\.id)) { id, w in store[id].map { StickyPaper.height($0, width: w) } ?? 0 }
+        plan = BoardLayout.plan(store.all.map(\.id), more: !store.full) { id, w in store[id].map { StickyPaper.height($0, width: w) } ?? 0 }
         var up = Set<String>()
         for p in plan.places {
             guard let n = store[p.id] else { continue }
@@ -324,20 +337,10 @@ final class BoardView: NSView {
     }
 
     private func furniture(_ fade: Double) {
-        do {
-            let c = CGPoint(x: 877, y: 97)
-            plus.put(CGRect(x: c.x - 13, y: c.y - 13, width: 26, height: 26), animated: false)
-            plus.draw("plus", fade: fade) { x in
-                x.setFillColor(NSColor(hex: "#F0E4C8").cgColor); x.fillEllipse(in: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18))
-                Ink.stroke(Ink.ellipse(CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18), from: 0.4, to: 6.8), width: 1.6, color: NoteLook.ink, seed: 4, taper: 0.2, in: x)
-                Ink.stroke([CGPoint(x: c.x - 4.6, y: c.y), CGPoint(x: c.x + 4.6, y: c.y)], width: 2, color: NoteLook.ink, seed: 1, taper: 0.2, in: x)
-                Ink.stroke([CGPoint(x: c.x, y: c.y - 4.6), CGPoint(x: c.x, y: c.y + 4.6)], width: 2, color: NoteLook.ink, seed: 2, taper: 0.2, in: x)
-            }
-        }
         let n = plan.more
         more.isHidden = n == 0
         if n > 0 {
-            let r = CGRect(x: 790, y: 85, width: 72, height: 25)
+            let r = CGRect(x: 540, y: 85, width: 72, height: 25)
             more.put(r, animated: false)
             more.draw("more \(n)", fade: fade) { x in
                 let i = r.insetBy(dx: 3, dy: 3)
@@ -346,26 +349,31 @@ final class BoardView: NSView {
                 StickyPaper.words("+\(n) lagi", at: CGPoint(x: i.midX, y: i.midY + 4.6), size: 13, side: .middle, in: x)
             }
         }
-        hint.isHidden = !store.all.isEmpty
-        if store.all.isEmpty {
-            let o = BoardLayout.area.origin, r = CGRect(x: o.x + 4, y: o.y + 6, width: 248, height: 130)
+        hint.isHidden = plan.next == nil || writing != nil
+        if let r = plan.next {
+            let first = store.all.isEmpty
             hint.put(r, animated: false)
-            hint.draw("hint", fade: fade) { x in
+            hint.draw("hint \(r) \(first)", fade: fade) { x in
                 let i = r.insetBy(dx: 3, dy: 3)
                 x.setFillColor(NSColor(hex: "#F0E4C8", alpha: 0.22).cgColor); x.fill(i)
                 for e in [[CGPoint(x: i.minX, y: i.minY), CGPoint(x: i.maxX, y: i.minY)], [CGPoint(x: i.maxX, y: i.minY), CGPoint(x: i.maxX, y: i.maxY)],
                           [CGPoint(x: i.maxX, y: i.maxY), CGPoint(x: i.minX, y: i.maxY)], [CGPoint(x: i.minX, y: i.maxY), CGPoint(x: i.minX, y: i.minY)]] {
-                    let d = hypot(e[1].x - e[0].x, e[1].y - e[0].y), n = Int(d / 15)
+                    let d = hypot(e[1].x - e[0].x, e[1].y - e[0].y), n = max(2, Int(d / 15))
                     for j in 0..<n {
                         let a = (CGFloat(j) + 0.12) / CGFloat(n), z = (CGFloat(j) + 0.68) / CGFloat(n)
                         Ink.stroke([CGPoint(x: e[0].x + (e[1].x - e[0].x) * a, y: e[0].y + (e[1].y - e[0].y) * a), CGPoint(x: e[0].x + (e[1].x - e[0].x) * z, y: e[0].y + (e[1].y - e[0].y) * z)],
                                    width: 1.7, color: NoteLook.ink.withAlphaComponent(0.7), seed: j, taper: 0.3, in: x)
                     }
                 }
-                StickyPaper.words("klik untuk menulis", at: CGPoint(x: r.midX, y: r.midY + 6), size: 16, side: .middle, in: x)
+                StickyPaper.words(first ? "klik untuk menulis" : "+ sticky baru", at: CGPoint(x: r.midX, y: r.midY + 5.5), size: first ? 16 : 15, side: .middle, in: x)
             }
         }
+        for v in photos { v.show(controller.photos, fade: fade) }
+        alarms.show(controller.alarms(), fade: fade)
+        month.show(Date(), fade: fade)
     }
+    /// The photos, the alarms or the day changed: only that is printed again.
+    func hangings() { furniture(0) }
 
     // ------------------------------------------------------------------ changing it
     /// A held sticky over another place: the rest makes way.
@@ -377,6 +385,7 @@ final class BoardView: NSView {
 
     func new() {
         stopWriting()
+        guard !store.full else { controller.onFull?(); return }
         let s = store.add()
         if plan[s.id] != nil { write(s.id) } else { controller.openIsland?(s.id) }
     }
@@ -390,7 +399,7 @@ final class BoardView: NSView {
 
     private func showUndo() {
         undoWork?.cancel()
-        let r = CGRect(x: 390, y: 584, width: 202, height: 34)
+        let r = CGRect(x: 255, y: 584, width: 202, height: 34)
         undo.put(r, animated: false)
         undo.draw("undo") { x in
             let i = r.insetBy(dx: 5, dy: 5)
@@ -417,6 +426,7 @@ final class BoardView: NSView {
         let w = Writer(self, s, from: p.frame)
         writing = w
         views[id]?.isHidden = true
+        hint.isHidden = true
         panel?.acceptsKeys = true
         panel?.makeKeyAndOrderFront(nil)
         w.begin(letter)

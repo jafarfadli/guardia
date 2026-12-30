@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-// Where the stickies go, in the room's own points (1440 × 900, down from the top left): in three or
-// four columns, each as tall as its words need, one under the other, and cut when a column is full.
-// What doesn't fit is counted, never squeezed.
+// Where everything on the board goes, in the room's own points (1440 × 900, down from the top left).
+// The stickies hang left in two columns, each as tall as its words need, one under the other, and cut
+// when a column is full. Right of them are the photos, the alarms and the month, always in their place.
 enum BoardLayout {
     struct Place: Equatable {
         let id: String
@@ -13,19 +13,26 @@ enum BoardLayout {
     struct Plan: Equatable {
         var places: [Place] = []
         var more = 0
+        /// Where the next one would go; nil when there is no more room, or no more are wanted.
+        var next: CGRect?
         subscript(id: String) -> Place? { places.first { $0.id == id } }
     }
-    static let area = CGRect(x: 98, y: 110, width: 786, height: 494)
-    static let gap: CGFloat = 22, least: CGFloat = 58
+    static let area = CGRect(x: 100, y: 108, width: 512, height: 496)
+    static let gap: CGFloat = 22, least: CGFloat = 58, columns = 2
+    static let width = ((area.width - gap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
 
-    static func columns(_ n: Int) -> Int { n <= 6 ? 3 : 4 }
-    static func width(_ n: Int) -> CGFloat { let c = CGFloat(columns(n)); return ((area.width - gap * (c - 1)) / c).rounded(.down) }
+    // beside them: three photos (the most room each may take), the alarms, the month
+    static let photos = [CGRect(x: 636, y: 100, width: 118, height: 146), CGRect(x: 762, y: 106, width: 118, height: 146), CGRect(x: 800, y: 270, width: 88, height: 126)]
+    static let photoTilt: [CGFloat] = [-0.045, 0.035, -0.03]
+    static let alarms = CGRect(x: 636, y: 264, width: 154, height: 142)
+    static let month = CGRect(x: 640, y: 428, width: 244, height: 176)
 
     /// `height` is what a sticky needs at a width.
-    static func plan(_ ids: [String], height: (String, CGFloat) -> CGFloat) -> Plan {
+    /// `more`: whether another one may still be added.
+    static func plan(_ ids: [String], more open: Bool = false, height: (String, CGFloat) -> CGFloat) -> Plan {
         var plan = Plan()
         // each into the column that ends highest
-        let cols = columns(ids.count), w = width(ids.count), fits = Int((area.height + gap) / (least + gap))
+        let cols = columns, w = width, fits = Int((area.height + gap) / (least + gap))
         let shown = ids.prefix(cols * fits)
         plan.more = ids.count - shown.count
         var stacks = Array(repeating: [(id: String, h: CGFloat)](), count: cols)
@@ -43,6 +50,10 @@ enum BoardLayout {
                 plan.places.append(Place(id: s.id, frame: CGRect(x: area.minX + CGFloat(c) * (w + gap), y: y + min(drop, area.height - h), width: w, height: h), angle: tilt(s.id)))
                 y += h + gap
             }
+        }
+        if open, let c = stacks.indices.min(by: { sum(stacks[$0]) < sum(stacks[$1]) }) {
+            let y = area.minY + min(sum(stacks[c]), area.height + gap), left = area.maxY - y
+            if left >= 38 { plan.next = CGRect(x: area.minX + CGFloat(c) * (w + gap), y: y, width: w, height: ids.isEmpty ? 124 : min(left, 44)) }
         }
         plan.places.sort { a, b in ids.firstIndex(of: a.id)! < ids.firstIndex(of: b.id)! }
         return plan

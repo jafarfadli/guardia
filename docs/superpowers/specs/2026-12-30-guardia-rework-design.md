@@ -27,6 +27,7 @@ Ukuran berhasil: setiap hal sehari-hari selesai dari satu tempat (⌘Space), tan
 
 - **Papan gabus** (kiri): sticky notes. **Poster GitHub** dan **panel Mac** (kanan): CPU, RAM, ping.
 - Sisi paling kanan dikosongkan untuk Stacks di Desktop.
+- **Diubah setelah dicoba (30 Des):** paling banyak 6 sticky; di sebelahnya tergantung tiga foto, kartu alarm, dan kalender; lampu diganti tanaman, dan malam diterangi lampu-lampu kecil di bawah langit-langit; cahaya jendela jatuh di atas semuanya.
 - Empat suasana mengikuti jam: pagi, siang, sore, malam.
 - **Panel Mac:** jarum CPU dan RAM memakai hijau, kuning, merah. RAM merah mengikuti tekanan memori dari macOS, bukan hanya persentase. Angka diperbarui tiap 5 detik, dan berhenti saat desktop tertutup jendela.
 - **Kucing** tinggal di lantai kamar, di belakang jendela, jadi tidak pernah menutupi pekerjaan. Mereka keluar ke atas jendela hanya untuk alarm dan mode fokus.

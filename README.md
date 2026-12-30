@@ -1,6 +1,6 @@
 # Guardia
 
-Desktop Mac ini adalah satu ruangan yang digambar seperti **komik yang dicetak di kertas tua** (lihat [DESIGN.md](DESIGN.md)): papan gabus berisi sticky notes, kotak-kotak GitHub, jarum CPU dan RAM, layar ping, dan dua kucing yang tinggal di lantainya, Maestro yang oren dan Maestra yang tuxedo. Di atasnya ada island hitam untuk mencari, membuka, dan mengatur semuanya.
+Desktop Mac ini adalah satu ruangan yang digambar seperti **komik yang dicetak di kertas tua** (lihat [DESIGN.md](DESIGN.md)): papan gabus berisi sticky notes, foto, alarm, dan kalender, kotak-kotak GitHub, jarum CPU dan RAM, layar ping, dan dua kucing yang tinggal di lantainya, Maestro yang oren dan Maestra yang tuxedo. Di atasnya ada island hitam untuk mencari, membuka, dan mengatur semuanya.
 
 ## Isinya
 
@@ -46,11 +46,12 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
 - Kalau ada jendela yang menutupi tengah atas layar, island yang diam turun ke belakangnya. **Dorong kursor ke tepi atas tengah** untuk memunculkannya.
 
 **Papan catatan** (di wallpaper)
-- **Klik** papan yang kosong bertuliskan *klik untuk menulis*, atau **+** di pojoknya, untuk sticky baru. Klik sticky mana pun untuk menulis di situ. Esc, ⌘↵, atau klik di tempat lain untuk selesai.
+- **Klik** kotak putus-putus *+ sticky baru* untuk yang baru, paling banyak 6. Klik sticky mana pun untuk menulis di situ. Esc, ⌘↵, atau klik di tempat lain untuk selesai.
 - **Baris pertama adalah judul.** Sticky yang isinya satu baris jadi kertas kecil. Setelah judul, Return membuat poin dengan kotak centang; Return di poin kosong mengakhiri daftar; Backspace di awal poin membuang kotaknya. Awali baris dengan `- ` untuk poin.
 - **Klik kotaknya** untuk mencentang. **Seret** untuk memindah. **×** di pojok (muncul saat kursor di atasnya) untuk membuang; *urungkan* muncul beberapa detik. Klik kanan untuk mengganti warna.
 - Saat menulis, di bawah kertas ada warna kertas, warna tinta, besar, tebal, garis bawah, lingkaran, coret, dan tempat sampah. Pilih kata dulu untuk mengubah kata itu saja; tanpa pilihan, gayanya berlaku untuk satu baris. ⌘B, ⌘U, dan ⌘Z juga jalan.
 - Yang tidak muat ditulis *+3 lagi*; hurufnya tidak pernah dikecilkan. Klik untuk melihat semuanya.
+- **Di sebelahnya tergantung** tiga foto, kartu alarm, dan kalender bulan ini. Klik foto untuk mengganti atau melepasnya, atau seret gambar ke atasnya; dari island: ketik *foto*. Sebelum ada fotomu, isinya foto si kucing. Klik kartu alarm untuk memasang atau menghapus alarm (timer yang berjalan tampil dengan jam selesainya). Klik kalender untuk membuka Kalender.
 - Tersimpan di `~/.guardia/notes/`, satu berkas teks per sticky. Yang dibuang pindah ke `~/.guardia/notes/dibuang/` (50 terakhir).
 
 **Panel di dinding**
@@ -61,7 +62,7 @@ Semua warna berasal dari satu daftar material: [`design/tokens.json`](design/tok
 - Semuanya berhenti saat desktop tertutup jendela.
 
 **Maestro dan Maestra**
-- Maestro oren dan sibuk. Maestra tuxedo, sedikit lebih kecil, dan pemalas: jarang jalan, dan suka tidur siang di kasurnya di bawah lampu.
+- Maestro oren dan sibuk. Maestra tuxedo, sedikit lebih kecil, dan pemalas: jarang jalan, dan suka tidur siang di kasurnya di samping pot.
 - Mereka tinggal di lantai kamar, **di belakang jendela**, jadi tidak pernah menutupi pekerjaan. Mereka keluar ke depan hanya saat alarm atau timer berbunyi, dan Maestro juga saat mode fokus.
 - Klik untuk mengelus (mendengkur). Seret untuk mengangkat, lalu lepas dan dia jatuh ke lantai.
 - Masing-masing bisa dimatikan atau dinyalakan sendiri dari pencarian island: ketik *Maestro* atau *Maestra*.
