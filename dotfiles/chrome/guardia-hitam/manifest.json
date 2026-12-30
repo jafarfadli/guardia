@@ -1,0 +1,105 @@
+{
+  "manifest_version": 3,
+  "name": "Guardia Hitam",
+  "version": "1.0",
+  "description": "Hitam, seperti island Guardia.",
+  "theme": {
+    "colors": {
+      "frame": [
+        0,
+        0,
+        0
+      ],
+      "frame_inactive": [
+        0,
+        0,
+        0
+      ],
+      "frame_incognito": [
+        0,
+        0,
+        0
+      ],
+      "frame_incognito_inactive": [
+        0,
+        0,
+        0
+      ],
+      "background_tab": [
+        0,
+        0,
+        0
+      ],
+      "background_tab_inactive": [
+        0,
+        0,
+        0
+      ],
+      "background_tab_incognito": [
+        0,
+        0,
+        0
+      ],
+      "background_tab_incognito_inactive": [
+        0,
+        0,
+        0
+      ],
+      "toolbar": [
+        19,
+        19,
+        20
+      ],
+      "toolbar_text": [
+        245,
+        245,
+        247
+      ],
+      "toolbar_button_icon": [
+        245,
+        245,
+        247
+      ],
+      "tab_text": [
+        245,
+        245,
+        247
+      ],
+      "tab_background_text": [
+        152,
+        152,
+        157
+      ],
+      "tab_background_text_inactive": [
+        152,
+        152,
+        157
+      ],
+      "tab_background_text_incognito": [
+        152,
+        152,
+        157
+      ],
+      "tab_background_text_incognito_inactive": [
+        152,
+        152,
+        157
+      ],
+      "bookmark_text": [
+        245,
+        245,
+        247
+      ],
+      "omnibox_background": [
+        0,
+        0,
+        0
+      ],
+      "omnibox_text": [
+        245,
+        245,
+        247
+      ]
+    }
+  }
+}

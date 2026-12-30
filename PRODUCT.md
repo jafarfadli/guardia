@@ -13,7 +13,7 @@ Confirmed in the brainstorming round (2026-10-26):
 - Island and pet: one native Swift menu-bar app ("Guardia", called Kamar until revision round 5), sprites pre-rendered from the same art pipeline so runtime stays light (the Mac has 8 GB RAM).
 - Menu bar: the macOS menu bar auto-hides; the island carries the time and battery (SketchyBar was retired in revision round 3).
 - Windows: floating, as macOS draws them (JankyBorders' ink outlines were retired on 2026-12-30); macOS 26 native tiling instead of a tiling manager.
-- App themes: VS Code + Ghostty terminal, black. Chrome and Spotify keep their own looks since 2026-12-30. Discord excluded (client mods break its ToS).
+- App themes: VS Code, Ghostty terminal and Chrome, black. Spotify keeps its own look since 2026-12-30. Discord excluded (client mods break its ToS).
 - One token file (`design/tokens.json`) is the material list; scripts generate every tool's config from it.
 
 ## Users

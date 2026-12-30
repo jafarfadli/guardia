@@ -21,7 +21,7 @@ Machine: MacBook Air M1, **no notch**, 8 GB RAM, macOS 26.3, normally Dark mode.
 | Island | `Sources/Island/` (SwiftUI in a non-activating panel), `Sources/Search/` (the index), `Launcher.swift`, `Projects.swift`, `Alarms.swift`, `FocusGuard.swift` | ⌘Space: search, eight tiles, lists, Catatan |
 | Other apps | `Sources/Remote/`, `Island/ChessPage.swift`, `Island/TranscriptPage.swift` | Chess and the transcript, started and driven over a local socket |
 | Icons | `icons/`, `scripts/app-icons.sh`, `AppIcons.swift`, `FolderIcons.swift` | The folder drawing is the only thing that still opens a web view, for a moment |
-| Themes | `dotfiles/vscode/guardia-theme`, `dotfiles/ghostty` | Guardia Hitam; Spotify and Chrome are as they come |
+| Themes | `dotfiles/vscode/guardia-theme`, `dotfiles/ghostty`, `dotfiles/chrome/guardia-hitam` | Guardia Hitam; the one for Chrome is loaded by the user; Spotify is as it comes |
 | Still | `dotfiles/wallpaper/kamar-2d.jpg` | The system picture (lock screen, Mission Control) |
 
 Everything is coloured from **`design/tokens.json`** by `node scripts/build-themes.mjs`.
@@ -87,7 +87,8 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 ## The rework, stage 5: tidying up (2026-12-30)
 - `scripts/retired.sh` takes away what earlier versions installed (SketchyBar, JankyBorders, the Spotify theme) and puts back a config that was there before; `install.sh` and `uninstall.sh` both run it. It ran on this Mac. The packages `borders sketchybar spicetify-cli` are still there; removing them is up to the user.
 - **`spicetify restore` can break Spotify**: an update of Spotify takes the theme away by itself, and Spicetify's copy is then of the older version. That was the case here (Spotify 1.3.14, copy of 1.3.4), so Spotify was not touched. The script only restores when `Resources/Apps/xpui` is there, unpacked.
-- Chrome uses a colour the user picked; the paper theme was not loaded any more.
+- Chrome used a colour the user had picked (dark, orange `#FF8000`); the paper theme was not loaded any more. The same day the user asked for black: `dotfiles/chrome/guardia-hitam`, made by `build-themes.mjs`. Only the user can load it (`chrome://extensions`, *Load unpacked*).
+- Tried in a Chrome with a throwaway profile: `open -g -n -a "Google Chrome" --args --user-data-dir=… --remote-debugging-port=… --enable-unsafe-extension-debugging --use-mock-keychain`, then `Extensions.loadUnpacked`; it stays after a restart, also with Developer mode off. Giving the new tab a colour turns its shortcuts white, so it has none. The white search field there is Google's, with every theme.
 - README and `uninstall.sh` advised `brew bundle cleanup --force`. That removes every package that is *not* in the Brewfile, so all of the user's others. Never bring it back.
 - Both scripts were run in a made-up home with fake `brew`, `launchctl`, `defaults` and so on: install over an old version, install again, uninstall. On this Mac itself only `retired.sh` was run in this stage; Guardia was put in place by hand (see below).
 

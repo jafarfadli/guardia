@@ -59,6 +59,6 @@ for own in notes notes.txt notes-sebelumnya.txt photos; do
 done
 [[ -d $keep ]] && say "Catatanmu dipindah ke $keep"
 rm -rf $HOME/.guardia $HOME/.kamar $HOME/Library/Logs/Guardia
-say "Beres."
+say "Beres. Tema Chrome (kalau dipasang) dilepas di Chrome: Settings, Appearance, Reset to default."
 print -r -- "    Paket Homebrew-nya masih ada. Kalau tidak dipakai lagi:"
 print -r -- "    brew uninstall ghostty font-shantell-sans font-fantasque-sans-mono-nerd-font font-alfa-slab-one"

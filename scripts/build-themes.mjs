@@ -192,3 +192,30 @@ for (const mode of ['light', 'dark', 'black']) {
   ].join('\n') + '\n';
   out(`dotfiles/ghostty/themes/${tokens.ui.black.name}`, gh({ ...tokens.ui.black, selection: '#1F4A7A' }));
 }
+
+// ---------------------------------------------------------------- Chrome
+// loaded by hand from chrome://extensions (Chrome takes a local theme no other way)
+{
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const s = tokens.ui.black;
+  const [bg, text, muted] = [s.bg, s.text, s.textMuted].map(rgb);
+  // between the two: black, and the tab in front can still be told from the rest
+  const bar = rgb(s.surface).map((v, i) => Math.round((v + rgb(s.surfaceRaised)[i]) / 2));
+  out('dotfiles/chrome/guardia-hitam/manifest.json', JSON.stringify({
+    manifest_version: 3,
+    name: s.name,
+    version: '1.0',
+    description: 'Hitam, seperti island Guardia.',
+    theme: {
+      colors: {
+        frame: bg, frame_inactive: bg, frame_incognito: bg, frame_incognito_inactive: bg,
+        background_tab: bg, background_tab_inactive: bg, background_tab_incognito: bg, background_tab_incognito_inactive: bg,
+        toolbar: bar, toolbar_text: text, toolbar_button_icon: text,
+        tab_text: text, tab_background_text: muted, tab_background_text_inactive: muted,
+        tab_background_text_incognito: muted, tab_background_text_incognito_inactive: muted,
+        bookmark_text: text, omnibox_background: bg, omnibox_text: text,
+        // no colour for the new tab: it takes the toolbar's, and its shortcuts stay dark (with one they turn white)
+      },
+    },
+  }, null, 2) + '\n');
+}

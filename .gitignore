@@ -3,3 +3,5 @@ node_modules/
 .DS_Store
 *.log
 __pycache__/
+# Chrome writes this into the theme it has loaded
+Cached Theme.pak

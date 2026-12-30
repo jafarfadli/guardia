@@ -123,5 +123,6 @@ if [[ -x $CODE ]]; then
 fi
 
 say "Selesai."
+note "Chrome: tema Guardia Hitam dipasang sendiri, caranya di README.md (Tema Chrome)."
 note "Terminal baru: buka Ghostty (tema Guardia Hitam sudah terpasang)."
 note "Batalkan semua: $ROOT/uninstall.sh"
