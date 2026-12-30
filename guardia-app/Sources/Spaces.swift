@@ -11,6 +11,12 @@ enum Spaces {
         return coveringApp(on: screen).map { ([$0], false) }
     }
 
+    /// Whether an ordinary window of this process is on the screen.
+    static func showsWindow(_ pid: pid_t) -> Bool {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
+    }
+
     // SkyLight, the window server's private framework, loaded at run time and only read: its
     // list of Spaces says which one each display shows and whose it is.
     private typealias MainConnection = @convention(c) () -> Int32

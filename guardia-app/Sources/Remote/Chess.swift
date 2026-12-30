@@ -21,6 +21,9 @@ struct ChessState: RemoteState {
     var canSwitch = false, canHint = false, canStep = false, canReport = false
     var theme = "", themes: [String] = []
 
+    /// No board on the screen, or not reading. Without a theme or the permission somebody is busy with that.
+    var isIdle: Bool { (phase == .looking || phase == .off) && permission && !themes.isEmpty }
+
     init() {}
     init(_ m: [String: Any]) {
         func b(_ d: [String: Any]?, _ k: String, _ other: Bool) -> Bool { d?[k] as? Bool ?? other }
@@ -105,6 +108,7 @@ enum ChessText {
 
     /// The card: what matters most now, in one line and a half, and the button that helps.
     static func card(_ phase: RemoteApp.Phase, _ s: ChessState) -> RemoteCard {
+        if phase == .starting { return RemoteCard(title: "Menyalakan catur…", sub: "Untuk analisis, puzzle, dan review. Bukan untuk main rated.", busy: true) }
         if let c = RemoteCard.waiting(phase, "Catur", off: "Untuk analisis, puzzle, dan review. Bukan untuk main rated.", outside: "Matikan dulu dari ikon kuda di menu bar", gone: "Foldernya sepertinya pindah. Nyalakan sekali dari Terminal") { return c }
         if !s.permission { return RemoteCard(title: "Belum boleh melihat layar", sub: "Izinkan Guardia merekam layar, lalu mulai ulang", button: .permission) }
         if s.phase == .engine { return RemoteCard(title: "Stockfish bermasalah", sub: "Keterangannya ada di jendela", button: .window) }

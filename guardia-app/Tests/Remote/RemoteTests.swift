@@ -152,6 +152,18 @@ func remoteTests() {
     h.become(.on, "found all the same")
     h.done()
 
+    // its page is opened: it starts by itself, but not what has failed
+    let i = Try("i")
+    i.app.begin(); i.app.wake(); equal(i.app.phase, .missing, "nothing to wake")
+    i.register(how: "well"); i.become(.off, "i")
+    i.app.wake(); i.become(.on, "awake")
+    i.done()
+    i.register(["/nowhere/python"]); _ = wait(0.3) { false }
+    i.app.start(); i.become(.failed(.gone), "moved")
+    let ways = i.phases.count
+    i.app.wake(); _ = wait(0.2) { false }
+    equal(i.phases.count, ways, "a failure waits for a press")
+
     // it can't start
     let f = Try("f")
     f.app.stop(); equal(f.app.phase, .missing, "nothing to stop")

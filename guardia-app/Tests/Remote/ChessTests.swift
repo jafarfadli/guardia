@@ -52,6 +52,26 @@ func chessTests() {
     same(title(.on) { $0.over = "checkmate"; $0.best = nil }, ("Skak mat", .none)); same(title(.on) { $0.over = "over"; $0.best = nil }, ("Permainan selesai", .none))
     var mated = s; mated.best = M(piece: "queen", to: "f7", mate: true); mated.reason = "checkmate"
     equal(ChessText.card(.on, mated).sub, "giliran putih", "mate is said once")
+    check(ChessText.card(.starting, .init()).sub.contains("Bukan untuk main rated"), "said while it starts, now that nobody presses a button first")
+
+    // it switches itself off when there is no board for long
+    var looking = s; looking.phase = .looking
+    var paused = s; paused.phase = .off
+    check(looking.isIdle && paused.isIdle, "no board, or not reading")
+    for p in [ChessState.Phase.reading, .unreadable, .ready, .stuck, .engine] { var t = s; t.phase = p; check(!t.isIdle, "\(p) is not idle") }
+    var bare = looking; bare.themes = []; check(!bare.isIdle, "a theme is being made")
+    bare = looking; bare.permission = false; check(!bare.isIdle, "the permission is being given")
+    let c = Chess("catur"); var ends = 0, window = false
+    c.patience = 0.15; c.quit = { ends += 1 }; c.isInUse = { window }
+    func pass(_ t: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: t)) }
+    c.now = .init(phase: .on, state: looking); pass(0.08)
+    c.now.state = s; pass(0.2); equal(ends, 0, "a board came in time")
+    c.now.state = looking; c.hold = true; pass(0.25); equal(ends, 0, "not while the island is open: it reads nothing then")
+    window = true; c.hold = false; pass(0.25); equal(ends, 0, "not while its window is open")
+    window = false; pass(0.25); equal(ends, 1, "then it is")
+    c.now = .init(phase: .off, state: .init()); pass(0.25); equal(ends, 1, "what is off stays alone")
+    let t = Transcript("transkrip"); var tEnds = 0
+    t.patience = 0.05; t.quit = { tEnds += 1 }; t.now = .init(phase: .on, state: .init()); pass(0.15); equal(tEnds, 0, "the transcript is never idle")
     // the folded island
     equal(ChessText.score(s), "+0,3", "the score"); check(ChessText.status(s).1 == .green, "green while all is well")
     var lost = s; lost.phase = .looking

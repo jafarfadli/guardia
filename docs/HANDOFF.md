@@ -75,6 +75,7 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 - Tried with the real app in a home of its own without a theme (nothing is captured then): start 2 s, every command, restart, stop. A socket path may have 104 characters at most, so such a home has to be a short path.
 - Not tried by the agent: a real board, because the user's own copy was running and two processes must never capture the screen at once; the macOS question, which only the user can answer; clicks and Esc on the page.
 - `test.sh` has a third program, *Remote*; it plays the other app itself (`Remote --serve`), in the ways it can go wrong.
+- **No button to begin with (asked 2026-12-31).** Opening the chess page starts the app (`RemoteApp.wake`, only from `off`: what failed, or was switched off on that page, waits for a press). After ten minutes in `looking` or `off` it is switched off (`Remote.patience`, `ChessState.isIdle`), not while the island is open, while its own window shows, or while a theme or the permission is missing. The transcript isn't treated so: idle it does nothing. That it is not for rated games is said while it starts.
 
 ## The rework, stage 4: the transcript from the island (2026-12-30)
 - The other side is `Remote.swift` in the transcript app's own repository, with its own tests. Same rules as chess; `Remote<State>` and `RemoteCard` hold what both have in common, `TranscriptText` the sentences.

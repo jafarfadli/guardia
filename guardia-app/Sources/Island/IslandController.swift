@@ -665,6 +665,7 @@ final class IslandController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         guard tool != page else { return }
         leaveSearch(); leaveNotes()
         tool = page
+        if page == .chess { chess?.app.wake() }
         refresh()
         takeKeys(nil)
     }

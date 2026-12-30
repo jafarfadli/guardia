@@ -31,7 +31,8 @@ final class RemoteApp {
     private var entry: Entry?
     private var watch: DispatchSourceFileSystemObject?
     private var line: NWConnection?, open = false, rest = Data()
-    private var process: Process?, pid: pid_t = 0
+    private var process: Process?
+    private(set) var pid: pid_t = 0
     private var alarm: DispatchWorkItem?      // one at a time: the phase says what for
     private var again = false                 // start once it has ended
 
@@ -174,6 +175,9 @@ final class RemoteApp {
         ring(in: warmUp) { $0.phase = .failed(.late) }
         knock()
     }
+
+    /// Its page is opened. What has failed waits for a press.
+    func wake() { if phase == .off { start() } }
 
     /// While it starts. Its file tells when it is ready, unless that was the same all along.
     private func knock() {

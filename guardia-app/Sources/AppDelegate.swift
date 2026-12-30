@@ -103,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if now.phase != old.phase { self.island.rowsChanged() } else { self.island.refresh() }
             if now.phase == .failed(.ended), old.phase == .on, self.island.tool != .chess { self.island.showToast(icon: "chess", text: "Catur berhenti sendiri", seconds: 5) }
         }
+        chess.isInUse = { [unowned self] in Spaces.showsWindow(chess.app.pid) }
         chess.app.begin()
         island.transcript = transcript
         launcher.transcript = transcript
