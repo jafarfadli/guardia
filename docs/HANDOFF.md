@@ -118,5 +118,4 @@ Plan and the messages: [2026-12-30-chess.md](superpowers/plans/2026-12-30-chess.
 ## Next steps
 
 1. One real recording from the island, and a real chess board (macOS asks for Screen Recording once); neither was tried by the agent.
-2. Before anything is pushed: the repository is public, and the design and history name two private repositories.
-3. Open from before: whether the Claude session file format changes; more sites for focus mode (`FocusGuard.sites`).
+2. Open from before: whether the Claude session file format changes; more sites for focus mode (`FocusGuard.sites`).
